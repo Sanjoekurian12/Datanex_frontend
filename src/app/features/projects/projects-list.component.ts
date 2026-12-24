@@ -110,7 +110,7 @@ interface DraftClassRow {
       }
 
       @if (loading()) {
-        <dn-loading-skeleton [count]="4" gridClass="grid-cols-1 md:grid-cols-2" />
+        <dn-loading-skeleton [count]="4" gridClass="grid-cols-1" />
       } @else if (!pageError() && filteredProjects().length === 0) {
         <dn-empty-state
           icon="workspaces"
@@ -126,211 +126,246 @@ interface DraftClassRow {
           (actionClick)="openCreateModal()"
         />
       } @else if (!pageError()) {
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          @for (p of filteredProjects(); track p.id) {
-            <article class="dn-card dn-card-interactive flex flex-col justify-between gap-4 p-4 sm:p-5">
-              <div class="space-y-3">
-                <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div class="flex min-w-0 flex-1 items-start gap-3">
-                    <div
-                      class="relative flex h-14 w-14 shrink-0 items-center justify-center"
-                      [title]="p.health?.summary || 'Project health score'"
-                    >
-                      <svg viewBox="0 0 56 56" class="h-14 w-14 -rotate-90">
-                        <circle
-                          cx="28"
-                          cy="28"
-                          r="22"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="4.5"
-                          class="text-slate-200/80 dark:text-slate-800"
-                        />
-                        <circle
-                          cx="28"
-                          cy="28"
-                          r="22"
-                          fill="none"
-                          [attr.stroke]="healthRingColor(p.health)"
-                          stroke-width="4.5"
-                          stroke-linecap="round"
-                          [attr.stroke-dasharray]="ringCircumference"
-                          [attr.stroke-dashoffset]="ringDashOffset(p.health?.readiness_score ?? 0)"
-                          class="transition-all duration-500"
-                        />
-                      </svg>
-                      <div class="absolute inset-0 flex flex-col items-center justify-center leading-none">
-                        <span class="font-mono text-xs font-bold tracking-tight">
-                          {{ p.health?.readiness_score ?? 0 }}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div class="min-w-0">
-                      <p class="dn-eyebrow">{{ formatMode(p.annotation_type) }}</p>
-                      <h3 class="mt-1 text-base font-semibold tracking-tight truncate">{{ p.name }}</h3>
-                      <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span
-                          class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
-                          [class]="healthBadgeClasses(p.health)"
+        <div class="dn-card overflow-hidden">
+          <div class="dn-table-wrap !border-0 !rounded-none">
+            <table class="dn-table min-w-[860px]">
+              <thead>
+                <tr>
+                  <th class="dn-th">Project</th>
+                  <th class="dn-th">Mode &amp; Classes</th>
+                  <th class="dn-th">Readiness</th>
+                  <th class="dn-th">Access &amp; Owner</th>
+                  <th class="dn-th text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of filteredProjects(); track p.id) {
+                  <tr class="dn-tr group">
+                    <!-- Project + Health Ring -->
+                    <td class="dn-td max-w-[300px]">
+                      <div class="flex items-center gap-3.5">
+                        <div
+                          class="relative flex h-11 w-11 shrink-0 items-center justify-center"
+                          [title]="p.health?.summary || 'Project health score'"
                         >
-                          <span class="h-1.5 w-1.5 rounded-full" [style.backgroundColor]="healthRingColor(p.health)"></span>
-                          {{ healthLabel(p.health) }}
+                          <svg viewBox="0 0 56 56" class="h-11 w-11 -rotate-90">
+                            <circle
+                              cx="28"
+                              cy="28"
+                              r="22"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="5"
+                              class="text-slate-200/80 dark:text-slate-800"
+                            />
+                            <circle
+                              cx="28"
+                              cy="28"
+                              r="22"
+                              fill="none"
+                              [attr.stroke]="healthRingColor(p.health)"
+                              stroke-width="5"
+                              stroke-linecap="round"
+                              [attr.stroke-dasharray]="ringCircumference"
+                              [attr.stroke-dashoffset]="ringDashOffset(p.health?.readiness_score ?? 0)"
+                              class="transition-all duration-500"
+                            />
+                          </svg>
+                          <span class="absolute font-mono text-[10px] font-bold tracking-tight">
+                            {{ p.health?.readiness_score ?? 0 }}%
+                          </span>
+                        </div>
+
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-2">
+                            @if (p.my_access_status === 'approved') {
+                              <button
+                                type="button"
+                                (click)="openProject(p)"
+                                class="truncate text-left text-sm font-semibold tracking-tight text-[var(--dn-text)] hover:text-[var(--dn-accent)] transition-colors"
+                                [title]="p.name"
+                              >
+                                {{ p.name }}
+                              </button>
+                            } @else {
+                              <span class="truncate text-sm font-semibold tracking-tight" [title]="p.name">
+                                {{ p.name }}
+                              </span>
+                            }
+                            @if ((p.health?.dataset_versions ?? 0) > 0) {
+                              <span class="dn-code !text-[10px] shrink-0">
+                                {{ p.health?.dataset_versions }} export{{ p.health?.dataset_versions === 1 ? '' : 's' }}
+                              </span>
+                            }
+                          </div>
+                          <p class="dn-caption mt-0.5 truncate max-w-[230px]" [title]="p.description || 'No description provided.'">
+                            {{ p.description || 'No description provided.' }}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <!-- Mode & Label Classes -->
+                    <td class="dn-td max-w-[260px]">
+                      <div class="space-y-1.5">
+                        <span class="inline-block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--dn-accent)]">
+                          {{ formatMode(p.annotation_type) }}
                         </span>
-                        @if ((p.health?.dataset_versions ?? 0) > 0) {
-                          <span class="dn-code !text-[10px]">{{ p.health?.dataset_versions }} export{{ p.health?.dataset_versions === 1 ? '' : 's' }}</span>
+                        <div class="flex flex-wrap gap-1">
+                          @for (cls of p.classes.slice(0, 3); track cls.id) {
+                            <span class="dn-chip dn-code !px-2 !py-0.5 !text-[10px]">
+                              <span class="h-1.5 w-1.5 rounded-full shrink-0" [style.backgroundColor]="cls.color"></span>
+                              {{ cls.name }}
+                            </span>
+                          } @empty {
+                            <span class="dn-muted text-xs">No classes</span>
+                          }
+                          @if (p.classes.length > 3) {
+                            <span class="dn-chip dn-code !px-2 !py-0.5 !text-[10px]">
+                              +{{ p.classes.length - 3 }}
+                            </span>
+                          }
+                        </div>
+                      </div>
+                    </td>
+
+                    <!-- Readiness Meter & Stats -->
+                    <td class="dn-td min-w-[210px]">
+                      <div class="space-y-1.5 max-w-[230px]">
+                        <div class="flex items-center justify-between gap-2">
+                          <span
+                            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                            [class]="healthBadgeClasses(p.health)"
+                          >
+                            <span class="h-1.5 w-1.5 rounded-full" [style.backgroundColor]="healthRingColor(p.health)"></span>
+                            {{ healthLabel(p.health) }}
+                          </span>
+                          <span class="font-mono text-[11px] text-[var(--dn-text-muted)]">
+                            {{ p.health?.approved_items ?? 0 }}/{{ p.health?.total_items ?? 0 }} ready
+                          </span>
+                        </div>
+
+                        <div class="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                          @if ((p.health?.total_items ?? 0) > 0) {
+                            @if ((p.health?.approved_items ?? 0) > 0) {
+                              <div
+                                class="bg-emerald-500 transition-all duration-300"
+                                [style.width.%]="segmentPercent(p.health?.approved_items, p.health?.total_items)"
+                                [title]="'Approved for dataset: ' + p.health?.approved_items"
+                              ></div>
+                            }
+                            @if (((p.health?.pending_label_review ?? 0) + (p.health?.pending_data_review ?? 0)) > 0) {
+                              <div
+                                class="bg-indigo-500 transition-all duration-300"
+                                [style.width.%]="segmentPercent((p.health?.pending_label_review ?? 0) + (p.health?.pending_data_review ?? 0), p.health?.total_items)"
+                                [title]="'In QA review: ' + ((p.health?.pending_label_review ?? 0) + (p.health?.pending_data_review ?? 0))"
+                              ></div>
+                            }
+                            @if ((p.health?.ready_to_label ?? 0) > 0) {
+                              <div
+                                class="bg-amber-400 transition-all duration-300"
+                                [style.width.%]="segmentPercent(p.health?.ready_to_label, p.health?.total_items)"
+                                [title]="'Ready / in annotation: ' + p.health?.ready_to_label"
+                              ></div>
+                            }
+                            @if ((p.health?.rejected_items ?? 0) > 0) {
+                              <div
+                                class="bg-rose-500 transition-all duration-300"
+                                [style.width.%]="segmentPercent(p.health?.rejected_items, p.health?.total_items)"
+                                [title]="'Rejected: ' + p.health?.rejected_items"
+                              ></div>
+                            }
+                          }
+                        </div>
+
+                        <p class="font-mono text-[10px] text-[var(--dn-text-muted)]">
+                          {{ p.health?.total_annotations ?? 0 }} labels · {{ p.health?.covered_classes ?? 0 }}/{{ p.classes.length }} classes active
+                        </p>
+                      </div>
+                    </td>
+
+                    <!-- Access & Owner -->
+                    <td class="dn-td">
+                      <div class="space-y-1.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <dn-status-badge
+                            [label]="accessLabel(p.my_access_status)"
+                            [tone]="accessTone(p.my_access_status)"
+                          />
+                          @if (auth.isAdmin() && p.pending_requests > 0) {
+                            <span class="dn-chip !px-2 !py-0.5 !text-[10px] !bg-amber-500/10 !text-amber-700 dark:!text-amber-300 !border-amber-500/20">
+                              {{ p.pending_requests }} pending
+                            </span>
+                          }
+                        </div>
+                        <p class="text-xs text-[var(--dn-text-muted)] flex items-center gap-1">
+                          <span>{{ p.owner_name }}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{{ p.updated_at | relativeTime }}</span>
+                        </p>
+                      </div>
+                    </td>
+
+                    <!-- Actions -->
+                    <td class="dn-td text-right">
+                      <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        @if (auth.isAdmin()) {
+                          <a
+                            [routerLink]="['/projects', p.id]"
+                            [queryParams]="{ section: 'access' }"
+                            class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
+                            title="Grant or review collaborator access"
+                          >
+                            <mat-icon class="!text-[15px] !h-4 !w-4">group_add</mat-icon>
+                            Access
+                          </a>
+                        }
+                        @if (canDeleteProject(p)) {
+                          <button
+                            type="button"
+                            (click)="confirmDeleteProject(p)"
+                            class="dn-btn dn-btn-danger !px-2 !py-1.5 !text-xs"
+                            aria-label="Delete project"
+                            title="Delete project"
+                          >
+                            <mat-icon class="!text-[16px] !h-4 !w-4">delete_outline</mat-icon>
+                          </button>
+                        }
+                        @if (p.my_access_status === 'approved') {
+                          <button type="button" (click)="openProject(p)" class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs">
+                            @if (projectAccess.needsCodeUnlock(p)) {
+                              <mat-icon class="!text-[15px] !h-4 !w-4">lock</mat-icon>
+                            }
+                            Open
+                            <mat-icon class="!text-[16px] !h-4 !w-4">arrow_forward</mat-icon>
+                          </button>
+                        } @else if (p.my_access_status === 'pending') {
+                          <span class="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300 px-2">
+                            <mat-icon class="!text-[15px] !h-4 !w-4">hourglass_top</mat-icon>
+                            Awaiting
+                          </span>
+                        } @else {
+                          <button
+                            type="button"
+                            (click)="requestAccess(p.id)"
+                            [disabled]="requestingId() === p.id"
+                            class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
+                          >
+                            @if (requestingId() === p.id) {
+                              Requesting...
+                            } @else {
+                              <mat-icon class="!text-[15px] !h-4 !w-4">lock_open</mat-icon>
+                              Request
+                            }
+                          </button>
                         }
                       </div>
-                    </div>
-                  </div>
-                  <dn-status-badge
-                    [label]="accessLabel(p.my_access_status)"
-                    [tone]="accessTone(p.my_access_status)"
-                  />
-                </div>
-
-                <p class="dn-caption line-clamp-2 min-h-[2.25rem]">
-                  {{ p.description || 'No description provided.' }}
-                </p>
-
-                <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-3 space-y-2">
-                  <div class="flex items-center justify-between gap-2 text-[11px]">
-                    <span class="font-semibold uppercase tracking-[0.08em] text-[var(--dn-text-subtle)]">
-                      Readiness Meter
-                    </span>
-                    <span class="truncate text-[var(--dn-text-muted)]">
-                      {{ p.health?.summary || 'No pipeline activity yet' }}
-                    </span>
-                  </div>
-
-                  <div class="flex h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
-                    @if ((p.health?.total_items ?? 0) > 0) {
-                      @if ((p.health?.approved_items ?? 0) > 0) {
-                        <div
-                          class="bg-emerald-500 transition-all duration-300"
-                          [style.width.%]="segmentPercent(p.health?.approved_items, p.health?.total_items)"
-                          [title]="'Approved for dataset: ' + p.health?.approved_items"
-                        ></div>
-                      }
-                      @if (((p.health?.pending_label_review ?? 0) + (p.health?.pending_data_review ?? 0)) > 0) {
-                        <div
-                          class="bg-indigo-500 transition-all duration-300"
-                          [style.width.%]="segmentPercent((p.health?.pending_label_review ?? 0) + (p.health?.pending_data_review ?? 0), p.health?.total_items)"
-                          [title]="'In QA review: ' + ((p.health?.pending_label_review ?? 0) + (p.health?.pending_data_review ?? 0))"
-                        ></div>
-                      }
-                      @if ((p.health?.ready_to_label ?? 0) > 0) {
-                        <div
-                          class="bg-amber-400 transition-all duration-300"
-                          [style.width.%]="segmentPercent(p.health?.ready_to_label, p.health?.total_items)"
-                          [title]="'Ready / in annotation: ' + p.health?.ready_to_label"
-                        ></div>
-                      }
-                      @if ((p.health?.rejected_items ?? 0) > 0) {
-                        <div
-                          class="bg-rose-500 transition-all duration-300"
-                          [style.width.%]="segmentPercent(p.health?.rejected_items, p.health?.total_items)"
-                          [title]="'Rejected: ' + p.health?.rejected_items"
-                        ></div>
-                      }
-                    }
-                  </div>
-
-                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--dn-text-muted)]">
-                    <span class="font-mono">
-                      {{ p.health?.approved_items ?? 0 }}/{{ p.health?.total_items ?? 0 }} approved
-                    </span>
-                    <span class="font-mono">
-                      {{ p.health?.total_annotations ?? 0 }} labels · {{ p.health?.covered_classes ?? 0 }}/{{ p.classes.length }} classes active
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <p class="dn-label mb-2">Label classes</p>
-                  <div class="flex flex-wrap gap-1.5 min-h-[1.75rem]">
-                    @for (cls of p.classes; track cls.id) {
-                      <span class="dn-chip dn-code">
-                        <span class="h-2 w-2 rounded-full shrink-0" [style.backgroundColor]="cls.color"></span>
-                        {{ cls.name }}
-                      </span>
-                    } @empty {
-                      <span class="dn-muted text-xs">No classes defined</span>
-                    }
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--dn-border)] pt-3">
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                  <span class="inline-flex items-center gap-1">
-                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">person</mat-icon>
-                    {{ p.owner_name }}
-                  </span>
-                  <span aria-hidden="true" class="text-slate-300 dark:text-slate-600">·</span>
-                  <span>{{ p.updated_at | relativeTime }}</span>
-                  @if (auth.isAdmin() && p.pending_requests > 0) {
-                    <span class="dn-chip !bg-amber-500/10 !text-amber-700 dark:!text-amber-300 !border-amber-500/20">
-                      {{ p.pending_requests }} pending {{ p.pending_requests === 1 ? 'request' : 'requests' }}
-                    </span>
-                  }
-                </div>
-
-                <div class="flex items-center gap-2 ml-auto">
-                  @if (auth.isAdmin()) {
-                    <a
-                      [routerLink]="['/projects', p.id]"
-                      [queryParams]="{ section: 'access' }"
-                      class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
-                      title="Grant or review collaborator access"
-                    >
-                      <mat-icon class="!text-[15px] !h-4 !w-4">group_add</mat-icon>
-                      Access
-                    </a>
-                  }
-                  @if (canDeleteProject(p)) {
-                    <button
-                      type="button"
-                      (click)="confirmDeleteProject(p)"
-                      class="dn-btn dn-btn-danger !px-2.5 !py-1.5 !text-xs"
-                      aria-label="Delete project"
-                      title="Delete project"
-                    >
-                      <mat-icon class="!text-[16px] !h-4 !w-4">delete_outline</mat-icon>
-                    </button>
-                  }
-                  @if (p.my_access_status === 'approved') {
-                    <button type="button" (click)="openProject(p)" class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs">
-                      @if (projectAccess.needsCodeUnlock(p)) {
-                        <mat-icon class="!text-[15px] !h-4 !w-4">lock</mat-icon>
-                      }
-                      Open project
-                      <mat-icon class="!text-[16px] !h-4 !w-4">arrow_forward</mat-icon>
-                    </button>
-                  } @else if (p.my_access_status === 'pending') {
-                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-                      <mat-icon class="!text-[16px] !h-4 !w-4">hourglass_top</mat-icon>
-                      Awaiting approval
-                    </span>
-                  } @else {
-                    <button
-                      type="button"
-                      (click)="requestAccess(p.id)"
-                      [disabled]="requestingId() === p.id"
-                      class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
-                    >
-                      @if (requestingId() === p.id) {
-                        Requesting...
-                      } @else {
-                        <mat-icon class="!text-[16px] !h-4 !w-4">lock_open</mat-icon>
-                        Request access
-                      }
-                    </button>
-                  }
-                </div>
-              </div>
-            </article>
-          }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
       }
     </div>
