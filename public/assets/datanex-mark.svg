@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="dnWedge" x1="10" y1="16" x2="22" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="55%" stop-color="#4F46E5"/>
+      <stop offset="100%" stop-color="#4338CA"/>
+    </linearGradient>
+    <linearGradient id="dnOuter" x1="20" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="45%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <!-- Left violet-indigo trapezoid spine -->
+  <path d="M10.5 17.5C10.5 16.3 11.8 15.6 12.8 16.2L19.6 20.1C20.2 20.5 20.5 21.1 20.5 21.8V42.2C20.5 42.9 20.2 43.5 19.6 43.9L12.8 47.8C11.8 48.4 10.5 47.7 10.5 46.5V17.5Z" fill="url(#dnWedge)"/>
+  <!-- Right cyan-to-royal-blue hexagonal D arc -->
+  <path d="M16.2 11.6L25.4 6.3C27.2 5.3 29.4 5.3 31.2 6.3L51.2 17.9C53.2 19.1 54.5 21.2 54.5 23.6V40.4C54.5 42.8 53.2 44.9 51.2 46.1L31.2 57.7C29.4 58.7 27.2 58.7 25.4 57.7L16.2 52.4C15.1 51.7 15.1 50.1 16.2 49.4L24.5 44.6C25.5 44.0 26.7 44.0 27.7 44.6L28.3 44.9C29.2 45.4 30.3 45.4 31.2 44.9L42.8 38.2C43.7 37.7 44.3 36.7 44.3 35.6V28.4C44.3 27.3 43.7 26.3 42.8 25.8L31.2 19.1C30.3 18.6 29.2 18.6 28.3 19.1L27.7 19.4C26.7 20.0 25.5 20.0 24.5 19.4L16.2 14.6C15.1 13.9 15.1 12.3 16.2 11.6Z" fill="url(#dnOuter)"/>
+</svg>
