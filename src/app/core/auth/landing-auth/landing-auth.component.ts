@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../auth.service';
 import { HealthService } from '../../services/health.service';
 import { ToastService } from '../../services/toast.service';
+import { extractApiError } from '../../../shared/models/api-response.model';
 
 @Component({
   selector: 'dn-landing-auth',
@@ -1054,8 +1055,9 @@ export class LandingAuthComponent implements OnInit, OnDestroy {
         error: (err) => {
           this.abortWorkspaceLoader();
           this.submitting.set(false);
-          const detail = err?.error?.error?.details?.[0]?.message;
-          this.errorMessage.set(detail || err?.error?.message || 'Registration failed. Please verify your details.');
+          const apiErr = extractApiError(err);
+          const detail = Array.isArray(apiErr.details) ? apiErr.details[0]?.message : undefined;
+          this.errorMessage.set(detail || apiErr.message || 'Registration failed. Please verify your details.');
           this.toast.error('Registration failed.');
         },
       });

@@ -25,6 +25,7 @@ import { LoadingSkeletonComponent } from '../../shared/components/loading-skelet
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { extractApiError } from '../../shared/models/api-response.model';
 import {
   AnnotationMode,
   BBox,
@@ -1112,22 +1113,22 @@ export class AnnotationStudioComponent implements OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        const errObj = err?.error?.error;
-        if (errObj?.code === 'PROJECT_CODE_REQUIRED' && errObj?.details?.project_id) {
-          this.projectAccess.lockProject(errObj.details.project_id);
+        const apiErr = extractApiError(err);
+        if (apiErr.code === 'PROJECT_CODE_REQUIRED' && apiErr.details?.project_id) {
+          this.projectAccess.lockProject(apiErr.details.project_id);
           this.projectAccess.requestUnlock(
-            errObj.details.project_id,
-            errObj.details.project_name || 'Project',
+            apiErr.details.project_id,
+            apiErr.details.project_name || 'Project',
             () => this.loadWorkspace(),
           );
           this.loadError.set('Enter the permanent 4-digit project access code to unlock this annotation studio.');
           return;
         }
-        if (errObj?.code === 'BATCH_ACCEPTANCE_REQUIRED') {
+        if (apiErr.code === 'BATCH_ACCEPTANCE_REQUIRED') {
           this.loadError.set('You must accept this assigned batch in the Annotation Studio Queue popup before annotating.');
           return;
         }
-        this.loadError.set(err?.error?.message || 'Could not load this data item for annotation.');
+        this.loadError.set(apiErr.message || 'Could not load this data item for annotation.');
       },
     });
   }
@@ -1621,18 +1622,18 @@ export class AnnotationStudioComponent implements OnInit {
       error: (err) => {
         this.saving.set(false);
         this.pendingAction.set(null);
-        const errObj = err?.error?.error;
-        if (errObj?.code === 'PROJECT_CODE_REQUIRED' && errObj?.details?.project_id) {
-          this.projectAccess.lockProject(errObj.details.project_id);
+        const apiErr = extractApiError(err);
+        if (apiErr.code === 'PROJECT_CODE_REQUIRED' && apiErr.details?.project_id) {
+          this.projectAccess.lockProject(apiErr.details.project_id);
           this.projectAccess.requestUnlock(
-            errObj.details.project_id,
-            errObj.details.project_name || 'Project',
+            apiErr.details.project_id,
+            apiErr.details.project_name || 'Project',
             () => this.save(submit),
           );
           return;
         }
         this.bannerTone.set('error');
-        this.bannerMessage.set(err?.error?.message || 'Failed to save annotations.');
+        this.bannerMessage.set(apiErr.message || 'Failed to save annotations.');
         this.toast.error('Could not save annotations.');
       },
     });

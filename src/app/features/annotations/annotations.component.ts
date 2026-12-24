@@ -13,6 +13,7 @@ import { LoadingSkeletonComponent } from '../../shared/components/loading-skelet
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { extractApiError } from '../../shared/models/api-response.model';
 import { AnnotationBatch, DataItem, Project } from '../../shared/models/platform.model';
 import { RelativeTimePipe } from '../../shared/pipes/relative-time.pipe';
 import { ContributionsService } from '../contributions/contributions.service';
@@ -92,67 +93,88 @@ import { ProjectsService } from '../projects/projects.service';
           (actionClick)="goToProjects()"
         />
       } @else if (!selectedProjectId()) {
-        <!-- Step 1: Project Selection Screen -->
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          @for (p of projects(); track p.id) {
-            <button
-              type="button"
-              (click)="selectProject(p)"
-              class="dn-card dn-card-interactive p-5 text-left flex flex-col justify-between gap-4 group"
-            >
-              <div class="space-y-3 w-full">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="min-w-0">
-                    <p class="dn-eyebrow">{{ formatMode(p.annotation_type) }}</p>
-                    <h2 class="mt-1 text-base font-semibold tracking-tight truncate group-hover:text-indigo-500 transition-colors">
-                      {{ p.name }}
-                    </h2>
-                  </div>
-                  @if (projectAccess.needsCodeUnlock(p)) {
-                    <dn-status-badge label="Code required" tone="warning" />
-                  } @else {
-                    <dn-status-badge label="Ready" tone="success" />
-                  }
-                </div>
-
-                <p class="dn-caption line-clamp-2 min-h-[2.25rem]">
-                  {{ p.description || 'Open this project to inspect pending images and create annotations.' }}
-                </p>
-
-                @if (!auth.isAdmin() && pendingBatchSummary(p.id); as summary) {
-                  <div class="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
-                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">move_to_inbox</mat-icon>
-                    {{ summary.batchCount }} new batch(es) · {{ summary.imageCount }} images waiting acceptance
-                  </div>
+        <!-- Step 1: Project Selection Table -->
+        <div class="dn-card overflow-hidden">
+          <div class="dn-table-wrap !border-0 !rounded-none">
+            <table class="dn-table min-w-[740px]">
+              <thead>
+                <tr>
+                  <th class="dn-th">Project</th>
+                  <th class="dn-th">Mode</th>
+                  <th class="dn-th">Label Classes</th>
+                  <th class="dn-th">Status</th>
+                  <th class="dn-th text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of projects(); track p.id) {
+                  <tr class="dn-tr group">
+                    <td class="dn-td max-w-[280px]">
+                      <div class="min-w-0">
+                        <button
+                          type="button"
+                          (click)="selectProject(p)"
+                          class="truncate text-left text-sm font-semibold tracking-tight text-[var(--dn-text)] hover:text-indigo-500 transition-colors"
+                        >
+                          {{ p.name }}
+                        </button>
+                        <p class="dn-caption mt-0.5 truncate max-w-[250px]">
+                          {{ p.description || 'Open this project to inspect pending images and create annotations.' }}
+                        </p>
+                        @if (!auth.isAdmin() && pendingBatchSummary(p.id); as summary) {
+                          <div class="mt-1.5 inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                            <mat-icon class="!text-[13px] !h-3.5 !w-3.5">move_to_inbox</mat-icon>
+                            {{ summary.batchCount }} batch(es) · {{ summary.imageCount }} images waiting
+                          </div>
+                        }
+                      </div>
+                    </td>
+                    <td class="dn-td">
+                      <span class="dn-eyebrow !mb-0">{{ formatMode(p.annotation_type) }}</span>
+                    </td>
+                    <td class="dn-td max-w-[240px]">
+                      <div class="flex flex-wrap gap-1">
+                        @for (cls of p.classes.slice(0, 3); track cls.id) {
+                          <span class="dn-chip !px-2 !py-0.5 !text-[10px] !normal-case">
+                            <span class="h-1.5 w-1.5 rounded-full shrink-0" [style.backgroundColor]="cls.color"></span>
+                            {{ cls.name }}
+                          </span>
+                        }
+                        @if (p.classes.length > 3) {
+                          <span class="dn-chip !px-2 !py-0.5 !text-[10px]">+{{ p.classes.length - 3 }}</span>
+                        }
+                        @if (p.classes.length === 0) {
+                          <span class="dn-muted text-xs">No classes</span>
+                        }
+                      </div>
+                    </td>
+                    <td class="dn-td">
+                      @if (projectAccess.needsCodeUnlock(p)) {
+                        <dn-status-badge label="Code required" tone="warning" />
+                      } @else {
+                        <dn-status-badge label="Ready" tone="success" />
+                      }
+                    </td>
+                    <td class="dn-td text-right">
+                      <button
+                        type="button"
+                        (click)="selectProject(p)"
+                        class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                      >
+                        @if (projectAccess.needsCodeUnlock(p)) {
+                          <mat-icon class="!text-[15px] !h-4 !w-4">lock</mat-icon>
+                          Unlock &amp; Open
+                        } @else {
+                          <span>Open Queue</span>
+                          <mat-icon class="!text-[15px] !h-4 !w-4">arrow_forward</mat-icon>
+                        }
+                      </button>
+                    </td>
+                  </tr>
                 }
-
-                <div class="flex flex-wrap gap-1.5 min-h-[1.5rem]">
-                  @for (cls of p.classes.slice(0, 4); track cls.id) {
-                    <span class="dn-chip !text-[11px] !normal-case">
-                      <span class="h-2 w-2 rounded-full" [style.backgroundColor]="cls.color"></span>
-                      {{ cls.name }}
-                    </span>
-                  }
-                  @if (p.classes.length > 4) {
-                    <span class="dn-chip !text-[11px]">+{{ p.classes.length - 4 }} more</span>
-                  }
-                </div>
-              </div>
-
-              <div class="flex w-full items-center justify-between border-t border-[var(--dn-border)] pt-3 text-xs">
-                <span class="dn-muted">{{ p.classes.length }} label class{{ p.classes.length === 1 ? '' : 'es' }}</span>
-                <span class="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-300">
-                  @if (projectAccess.needsCodeUnlock(p)) {
-                    <mat-icon class="!text-[15px] !h-4 !w-4">lock</mat-icon>
-                    Unlock &amp; Open Queue
-                  } @else {
-                    <span>Open Queue</span>
-                    <mat-icon class="!text-[16px] !h-4 !w-4 transition-transform group-hover:translate-x-0.5">arrow_forward</mat-icon>
-                  }
-                </span>
-              </div>
-            </button>
-          }
+              </tbody>
+            </table>
+          </div>
         </div>
       } @else {
         <!-- Step 2: Selected Project's Annotation Queue -->
@@ -681,8 +703,8 @@ export class AnnotationsComponent implements OnInit {
       },
       error: (err) => {
         this.acceptingBatchId.set(null);
-        const errCode = err?.error?.error?.code;
-        if (errCode === 'PROJECT_CODE_REQUIRED') {
+        const apiErr = extractApiError(err);
+        if (apiErr.code === 'PROJECT_CODE_REQUIRED') {
           this.projectAccess.lockProject(batch.project_id);
           const proj = this.projects().find((p) => p.id === batch.project_id);
           this.projectAccess.requestUnlock(batch.project_id, proj?.name || batch.project_name || 'Project', () => {
@@ -690,7 +712,7 @@ export class AnnotationsComponent implements OnInit {
           });
           return;
         }
-        this.toast.error(err?.error?.message || 'Could not accept batch.');
+        this.toast.error(apiErr.message || 'Could not accept batch.');
       },
     });
   }
@@ -759,12 +781,13 @@ export class AnnotationsComponent implements OnInit {
         },
         error: (err) => {
           this.itemsLoading.set(false);
-          if (err?.error?.error?.code === 'PROJECT_CODE_REQUIRED' && proj) {
+          const apiErr = extractApiError(err);
+          if (apiErr.code === 'PROJECT_CODE_REQUIRED' && proj) {
             this.projectAccess.lockProject(proj.id);
             this.unlockSelectedProject();
             return;
           }
-          this.itemsError.set(err?.error?.message || 'The annotation queue could not be loaded.');
+          this.itemsError.set(apiErr.message || 'The annotation queue could not be loaded.');
         },
       });
   }

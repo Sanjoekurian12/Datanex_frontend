@@ -330,57 +330,75 @@ import { ContributionsService } from './contributions.service';
                 </div>
                 <span class="dn-chip">{{ projects().length }} project(s)</span>
               </div>
-              <div class="dn-card-body">
+              <div class="dn-card-body !p-0">
                 @if (projects().length === 0) {
-                  <dn-empty-state
-                    icon="workspaces"
-                    title="No projects available yet"
-                    description="Ask an administrator to create a project so you can request access and begin contributing."
-                  />
+                  <div class="p-4 sm:p-5">
+                    <dn-empty-state
+                      icon="workspaces"
+                      title="No projects available yet"
+                      description="Ask an administrator to create a project so you can request access and begin contributing."
+                    />
+                  </div>
                 } @else {
-                  <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    @for (p of projects(); track p.id) {
-                      <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-4 flex flex-col justify-between gap-4">
-                        <div class="flex items-start justify-between gap-2">
-                          <div class="min-w-0">
-                            <p class="truncate text-sm font-semibold">{{ p.name }}</p>
-                            <p class="dn-caption mt-0.5">{{ formatStatus(p.annotation_type) }} · {{ p.classes.length }} classes</p>
-                          </div>
-                          <dn-status-badge [label]="accessLabel(p.my_access_status)" [tone]="accessTone(p.my_access_status)" />
-                        </div>
-                        <div class="flex items-center justify-end gap-2 border-t border-[var(--dn-border)] pt-3">
-                          @if (p.my_access_status === 'approved') {
-                            <button type="button" (click)="openProject(p, 'upload')" class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs">
-                              @if (projectAccess.needsCodeUnlock(p)) {
-                                <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>
-                              }
-                              Add Data
-                            </button>
-                            <button type="button" (click)="openProject(p)" class="dn-btn dn-btn-primary !px-2.5 !py-1.5 !text-xs">
-                              @if (projectAccess.needsCodeUnlock(p)) {
-                                <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>
-                              }
-                              Open project
-                            </button>
-                          } @else if (p.my_access_status === 'pending') {
-                            <span class="text-xs text-amber-600 dark:text-amber-300 font-medium inline-flex items-center gap-1">
-                              <mat-icon class="!text-[14px] !h-3.5 !w-3.5">hourglass_top</mat-icon>
-                              Waiting for admin approval
-                            </span>
-                          } @else {
-                            <button
-                              type="button"
-                              (click)="requestAccess(p.id)"
-                              [disabled]="requestingProjectId() === p.id"
-                              class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
-                            >
-                              <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock_open</mat-icon>
-                              {{ requestingProjectId() === p.id ? 'Requesting...' : 'Request access' }}
-                            </button>
-                          }
-                        </div>
-                      </div>
-                    }
+                  <div class="dn-table-wrap !border-0 !rounded-none">
+                    <table class="dn-table min-w-[600px]">
+                      <thead>
+                        <tr>
+                          <th class="dn-th">Project</th>
+                          <th class="dn-th">Mode &amp; Classes</th>
+                          <th class="dn-th">Access Status</th>
+                          <th class="dn-th text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (p of projects(); track p.id) {
+                          <tr class="dn-tr">
+                            <td class="dn-td">
+                              <span class="text-sm font-semibold">{{ p.name }}</span>
+                            </td>
+                            <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                              {{ formatStatus(p.annotation_type) }} · {{ p.classes.length }} classes
+                            </td>
+                            <td class="dn-td">
+                              <dn-status-badge [label]="accessLabel(p.my_access_status)" [tone]="accessTone(p.my_access_status)" />
+                            </td>
+                            <td class="dn-td text-right">
+                              <div class="inline-flex flex-wrap items-center justify-end gap-2">
+                                @if (p.my_access_status === 'approved') {
+                                  <button type="button" (click)="openProject(p, 'upload')" class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs">
+                                    @if (projectAccess.needsCodeUnlock(p)) {
+                                      <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>
+                                    }
+                                    Add Data
+                                  </button>
+                                  <button type="button" (click)="openProject(p)" class="dn-btn dn-btn-primary !px-2.5 !py-1.5 !text-xs">
+                                    @if (projectAccess.needsCodeUnlock(p)) {
+                                      <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>
+                                    }
+                                    Open project
+                                  </button>
+                                } @else if (p.my_access_status === 'pending') {
+                                  <span class="text-xs text-amber-600 dark:text-amber-300 font-medium inline-flex items-center gap-1">
+                                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">hourglass_top</mat-icon>
+                                    Waiting for admin approval
+                                  </span>
+                                } @else {
+                                  <button
+                                    type="button"
+                                    (click)="requestAccess(p.id)"
+                                    [disabled]="requestingProjectId() === p.id"
+                                    class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
+                                  >
+                                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock_open</mat-icon>
+                                    {{ requestingProjectId() === p.id ? 'Requesting...' : 'Request access' }}
+                                  </button>
+                                }
+                              </div>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
                   </div>
                 }
               </div>

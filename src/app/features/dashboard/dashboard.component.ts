@@ -112,43 +112,76 @@ import { ProjectsService } from '../projects/projects.service';
             </a>
           </div>
 
-          <div class="dn-card-body">
+          <div class="dn-card-body !p-0">
             @if (visibleProjects().length === 0) {
-              <dn-empty-state
-                icon="workspaces"
-                [title]="auth.isAdmin() ? 'No projects created yet' : 'No permitted projects yet'"
-                [description]="
-                  auth.isAdmin()
-                    ? 'Create your first annotation project and define its label classes to get started.'
-                    : 'Your administrator has not granted project access yet. Check Projects to view available workspaces or wait for access.'
-                "
-              />
+              <div class="p-4 sm:p-5">
+                <dn-empty-state
+                  icon="workspaces"
+                  [title]="auth.isAdmin() ? 'No projects created yet' : 'No permitted projects yet'"
+                  [description]="
+                    auth.isAdmin()
+                      ? 'Create your first annotation project and define its label classes to get started.'
+                      : 'Your administrator has not granted project access yet. Check Projects to view available workspaces or wait for access.'
+                  "
+                />
+              </div>
             } @else {
-              <div class="space-y-2.5">
-                @for (p of visibleProjects(); track p.id) {
-                  <button type="button" (click)="openProject(p)" class="dn-list-row group w-full text-left">
-                    <span class="flex min-w-0 items-center gap-3">
-                      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
-                        <mat-icon class="!text-[18px] !h-[18px] !w-[18px]">
-                          {{ projectAccess.needsCodeUnlock(p) ? 'lock' : 'workspaces' }}
-                        </mat-icon>
-                      </span>
-                      <span class="min-w-0">
-                        <span class="block truncate text-sm font-semibold">{{ p.name }}</span>
-                        <span class="dn-caption mt-1 block truncate">
-                          {{ formatMode(p.annotation_type) }} · {{ p.classes.length }} classes · Updated {{ p.updated_at | relativeTime }}
-                        </span>
-                      </span>
-                    </span>
-                    <span class="flex shrink-0 items-center gap-2">
-                      <dn-status-badge
-                        [label]="accessLabel(p.my_access_status)"
-                        [tone]="accessTone(p.my_access_status)"
-                      />
-                      <mat-icon class="!text-[18px] !h-[18px] !w-[18px] text-[var(--dn-text-subtle)] transition-transform group-hover:translate-x-0.5">chevron_right</mat-icon>
-                    </span>
-                  </button>
-                }
+              <div class="dn-table-wrap !border-0 !rounded-none">
+                <table class="dn-table min-w-[540px]">
+                  <thead>
+                    <tr>
+                      <th class="dn-th">Project</th>
+                      <th class="dn-th">Mode &amp; Classes</th>
+                      <th class="dn-th">Access</th>
+                      <th class="dn-th">Updated</th>
+                      <th class="dn-th text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (p of visibleProjects(); track p.id) {
+                      <tr class="dn-tr group">
+                        <td class="dn-td">
+                          <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                              <mat-icon class="!text-[16px] !h-4 !w-4">
+                                {{ projectAccess.needsCodeUnlock(p) ? 'lock' : 'workspaces' }}
+                              </mat-icon>
+                            </span>
+                            <button
+                              type="button"
+                              (click)="openProject(p)"
+                              class="truncate text-left text-sm font-semibold text-[var(--dn-text)] hover:text-[var(--dn-accent)] transition-colors"
+                            >
+                              {{ p.name }}
+                            </button>
+                          </div>
+                        </td>
+                        <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                          {{ formatMode(p.annotation_type) }} · {{ p.classes.length }} classes
+                        </td>
+                        <td class="dn-td">
+                          <dn-status-badge
+                            [label]="accessLabel(p.my_access_status)"
+                            [tone]="accessTone(p.my_access_status)"
+                          />
+                        </td>
+                        <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                          {{ p.updated_at | relativeTime }}
+                        </td>
+                        <td class="dn-td text-right">
+                          <button
+                            type="button"
+                            (click)="openProject(p)"
+                            class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-xs"
+                          >
+                            Open
+                            <mat-icon class="!text-[15px] !h-4 !w-4">chevron_right</mat-icon>
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             }
           </div>

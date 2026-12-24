@@ -161,39 +161,64 @@ interface UploaderGroup {
             description="Create a project first before reviewing uploaded image contributions."
           />
         } @else {
-          <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            @for (entry of projectSummaries(); track entry.project.id) {
-              <button
-                type="button"
-                (click)="selectProject(entry.project.id)"
-                class="dn-card dn-card-interactive p-5 text-left flex flex-col justify-between gap-4"
-              >
-                <div class="flex items-start justify-between gap-3 w-full">
-                  <div class="min-w-0">
-                    <p class="dn-eyebrow">{{ formatMode(entry.project.annotation_type) }}</p>
-                    <h3 class="mt-1 truncate text-base font-semibold">{{ entry.project.name }}</h3>
-                  </div>
-                  <dn-status-badge
-                    [label]="entry.pendingCount + ' pending'"
-                    [tone]="entry.pendingCount > 0 ? 'warning' : 'neutral'"
-                  />
-                </div>
-                <div class="flex items-center justify-between border-t border-[var(--dn-border)] pt-3 text-xs text-[var(--dn-text-muted)] w-full">
-                  <div class="flex items-center gap-2">
-                    <span>{{ entry.contributorCount }} {{ entry.contributorCount === 1 ? 'uploader' : 'uploaders' }} waiting</span>
-                    @if (entry.flaggedCount > 0) {
-                      <span class="dn-chip !bg-rose-500/10 !text-rose-700 dark:!text-rose-300 !border-rose-500/20 !text-[10px]">
-                        {{ entry.flaggedCount }} flagged
-                      </span>
-                    }
-                  </div>
-                  <span class="inline-flex items-center gap-1 font-medium text-[var(--dn-accent)]">
-                    Open queue
-                    <mat-icon class="!text-[15px] !h-4 !w-4">arrow_forward</mat-icon>
-                  </span>
-                </div>
-              </button>
-            }
+          <div class="dn-card overflow-hidden">
+            <div class="dn-table-wrap !border-0 !rounded-none">
+              <table class="dn-table min-w-[660px]">
+                <thead>
+                  <tr>
+                    <th class="dn-th">Project</th>
+                    <th class="dn-th">Mode</th>
+                    <th class="dn-th">Uploaders</th>
+                    <th class="dn-th">Pending Queue</th>
+                    <th class="dn-th text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (entry of projectSummaries(); track entry.project.id) {
+                    <tr class="dn-tr">
+                      <td class="dn-td">
+                        <button
+                          type="button"
+                          (click)="selectProject(entry.project.id)"
+                          class="text-left text-sm font-semibold hover:text-[var(--dn-accent)] transition-colors"
+                        >
+                          {{ entry.project.name }}
+                        </button>
+                      </td>
+                      <td class="dn-td">
+                        <span class="dn-eyebrow !mb-0">{{ formatMode(entry.project.annotation_type) }}</span>
+                      </td>
+                      <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                        {{ entry.contributorCount }} {{ entry.contributorCount === 1 ? 'uploader' : 'uploaders' }} waiting
+                      </td>
+                      <td class="dn-td">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <dn-status-badge
+                            [label]="entry.pendingCount + ' pending'"
+                            [tone]="entry.pendingCount > 0 ? 'warning' : 'neutral'"
+                          />
+                          @if (entry.flaggedCount > 0) {
+                            <span class="dn-chip !bg-rose-500/10 !text-rose-700 dark:!text-rose-300 !border-rose-500/20 !text-[10px]">
+                              {{ entry.flaggedCount }} flagged
+                            </span>
+                          }
+                        </div>
+                      </td>
+                      <td class="dn-td text-right">
+                        <button
+                          type="button"
+                          (click)="selectProject(entry.project.id)"
+                          class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                        >
+                          Open queue
+                          <mat-icon class="!text-[15px] !h-4 !w-4">arrow_forward</mat-icon>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
           </div>
         }
       } @else if (!selectedContributorId()) {

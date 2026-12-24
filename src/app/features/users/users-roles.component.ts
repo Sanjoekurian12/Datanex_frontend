@@ -284,54 +284,74 @@ import { ProjectsService } from '../projects/projects.service';
                 description="Create a project first before assigning collaborator access."
               />
             } @else {
-              <div class="space-y-2.5">
-                @for (proj of projects(); track proj.id) {
-                  @let membership = membershipFor(proj, target.id);
-                  <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-3.5">
-                    <div class="min-w-0">
-                      <p class="truncate text-sm font-semibold">{{ proj.name }}</p>
-                      <p class="dn-caption truncate">{{ formatMode(proj.annotation_type) }} · {{ proj.classes.length }} classes</p>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                      @if (membership?.status === 'approved') {
-                        @if (membership?.access_code) {
-                          <button
-                            type="button"
-                            (click)="copyCode(membership!.access_code!)"
-                            class="dn-code inline-flex items-center gap-1.5 hover:border-indigo-500/40"
-                            title="Copy permanent 4-digit access code"
-                          >
-                            <span class="font-bold tracking-widest">{{ membership!.access_code }}</span>
-                            <mat-icon class="!text-[13px] !h-3.5 !w-3.5">content_copy</mat-icon>
-                          </button>
-                        }
-                        <dn-status-badge label="Approved" tone="success" />
-                        <button
-                          type="button"
-                          (click)="revokeFromProject(proj, membership!)"
-                          [disabled]="grantingProjectId() === proj.id"
-                          class="dn-btn dn-btn-danger !px-2.5 !py-1.5 !text-xs"
-                        >
-                          {{ grantingProjectId() === proj.id ? 'Updating...' : 'Remove' }}
-                        </button>
-                      } @else {
-                        @if (membership?.status === 'pending') {
-                          <dn-status-badge label="Pending" tone="warning" />
-                        }
-                        <button
-                          type="button"
-                          (click)="grantToProject(proj, target)"
-                          [disabled]="grantingProjectId() === proj.id"
-                          class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
-                        >
-                          <mat-icon class="!text-[15px] !h-4 !w-4">lock_open</mat-icon>
-                          {{ grantingProjectId() === proj.id ? 'Granting...' : 'Grant Access' }}
-                        </button>
-                      }
-                    </div>
-                  </div>
-                }
+              <div class="dn-table-wrap">
+                <table class="dn-table min-w-[540px]">
+                  <thead>
+                    <tr>
+                      <th class="dn-th">Project</th>
+                      <th class="dn-th">Mode &amp; Classes</th>
+                      <th class="dn-th">Access Code &amp; Status</th>
+                      <th class="dn-th text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (proj of projects(); track proj.id) {
+                      @let membership = membershipFor(proj, target.id);
+                      <tr class="dn-tr">
+                        <td class="dn-td">
+                          <span class="text-sm font-semibold">{{ proj.name }}</span>
+                        </td>
+                        <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                          {{ formatMode(proj.annotation_type) }} · {{ proj.classes.length }} classes
+                        </td>
+                        <td class="dn-td">
+                          <div class="flex flex-wrap items-center gap-2">
+                            @if (membership?.status === 'approved') {
+                              @if (membership?.access_code) {
+                                <button
+                                  type="button"
+                                  (click)="copyCode(membership!.access_code!)"
+                                  class="dn-code inline-flex items-center gap-1.5 hover:border-indigo-500/40"
+                                  title="Copy permanent 4-digit access code"
+                                >
+                                  <span class="font-bold tracking-widest">{{ membership!.access_code }}</span>
+                                  <mat-icon class="!text-[13px] !h-3.5 !w-3.5">content_copy</mat-icon>
+                                </button>
+                              }
+                              <dn-status-badge label="Approved" tone="success" />
+                            } @else if (membership?.status === 'pending') {
+                              <dn-status-badge label="Pending" tone="warning" />
+                            } @else {
+                              <dn-status-badge label="Not granted" tone="neutral" />
+                            }
+                          </div>
+                        </td>
+                        <td class="dn-td text-right">
+                          @if (membership?.status === 'approved') {
+                            <button
+                              type="button"
+                              (click)="revokeFromProject(proj, membership!)"
+                              [disabled]="grantingProjectId() === proj.id"
+                              class="dn-btn dn-btn-danger !px-2.5 !py-1.5 !text-xs"
+                            >
+                              {{ grantingProjectId() === proj.id ? 'Updating...' : 'Remove' }}
+                            </button>
+                          } @else {
+                            <button
+                              type="button"
+                              (click)="grantToProject(proj, target)"
+                              [disabled]="grantingProjectId() === proj.id"
+                              class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                            >
+                              <mat-icon class="!text-[15px] !h-4 !w-4">lock_open</mat-icon>
+                              {{ grantingProjectId() === proj.id ? 'Granting...' : 'Grant Access' }}
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             }
           </div>
