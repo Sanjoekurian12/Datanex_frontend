@@ -32,14 +32,6 @@ export class DatasetsService {
     return this.api.get<DatasetDetail>(`/datasets/${projectId}`).pipe(map((res) => res.data!));
   }
 
-  exportDataset(projectId: string, format: 'json' | 'coco'): Observable<unknown> {
-    return this.api.get<unknown>(`/datasets/${projectId}/export`, { format }).pipe(map((res) => res.data));
-  }
-
-  exportDatasetZip(projectId: string): Observable<Blob> {
-    return this.api.getBlob(`/datasets/${projectId}/export`, { format: 'yolo' });
-  }
-
   listVersions(projectId: string): Observable<DatasetVersion[]> {
     return this.api.get<DatasetVersion[]>(`/datasets/${projectId}/versions`).pipe(map((res) => res.data ?? []));
   }

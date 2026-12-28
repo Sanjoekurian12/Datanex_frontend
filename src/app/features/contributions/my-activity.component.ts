@@ -365,12 +365,22 @@ import { ContributionsService } from './contributions.service';
                             <td class="dn-td text-right">
                               <div class="inline-flex flex-wrap items-center justify-end gap-2">
                                 @if (p.my_access_status === 'approved') {
-                                  <button type="button" (click)="openProject(p, 'upload')" class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs">
-                                    @if (projectAccess.needsCodeUnlock(p)) {
-                                      <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>
-                                    }
-                                    Add Data
-                                  </button>
+                                  @if (p.my_can_upload !== false) {
+                                    <button type="button" (click)="openProject(p, 'upload')" class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs">
+                                      @if (projectAccess.needsCodeUnlock(p)) {
+                                        <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>
+                                      }
+                                      Add Data
+                                    </button>
+                                  } @else {
+                                    <span
+                                      class="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+                                      title="Data upload has been blocked for your account on this project by an administrator"
+                                    >
+                                      <mat-icon class="!text-[14px] !h-3.5 !w-3.5">block</mat-icon>
+                                      Upload blocked
+                                    </span>
+                                  }
                                   <button type="button" (click)="openProject(p)" class="dn-btn dn-btn-primary !px-2.5 !py-1.5 !text-xs">
                                     @if (projectAccess.needsCodeUnlock(p)) {
                                       <mat-icon class="!text-[14px] !h-3.5 !w-3.5">lock</mat-icon>

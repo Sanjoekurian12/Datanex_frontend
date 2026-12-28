@@ -326,7 +326,7 @@ import { ContributionsService } from './contributions.service';
         </div>
 
         <div class="hidden md:block dn-card overflow-hidden">
-          <div class="dn-table-wrap">
+          <div class="dn-table-wrap !border-0 !rounded-none">
             <table class="dn-table">
               <thead>
                 <tr>
@@ -739,20 +739,31 @@ export class DataControlComponent implements OnInit {
       .map((i) => i.id);
     if (targetIds.length === 0) return;
 
-    this.bulkBusy.set(true);
-    this.contributionsService.submitForDataReview(targetIds).subscribe({
-      next: (res) => {
-        const updatedMap = new Map(res.items.map((it) => [it.id, it]));
-        this.items.update((prev) => prev.map((i) => updatedMap.get(i.id) ?? i));
-        this.selectedIds.set(new Set());
-        this.bulkBusy.set(false);
-        this.toast.success(`Submitted ${res.processed_count} image(s) to Data Review.`);
+    this.confirmDialog.confirm(
+      {
+        title: 'Submit selected images to Data Review?',
+        message: `Are you sure you want to submit ${targetIds.length} selected image(s) to Admin Data Review?`,
+        confirmLabel: `Submit ${targetIds.length} image(s)`,
+        cancelLabel: 'Cancel',
+        tone: 'primary',
       },
-      error: (err) => {
-        this.bulkBusy.set(false);
-        this.toast.error(err?.error?.message || 'Bulk submit to Data Review failed.');
+      () => {
+        this.bulkBusy.set(true);
+        this.contributionsService.submitForDataReview(targetIds).subscribe({
+          next: (res) => {
+            const updatedMap = new Map(res.items.map((it) => [it.id, it]));
+            this.items.update((prev) => prev.map((i) => updatedMap.get(i.id) ?? i));
+            this.selectedIds.set(new Set());
+            this.bulkBusy.set(false);
+            this.toast.success(`Submitted ${res.processed_count} image(s) to Data Review.`);
+          },
+          error: (err) => {
+            this.bulkBusy.set(false);
+            this.toast.error(err?.error?.message || 'Bulk submit to Data Review failed.');
+          },
+        });
       },
-    });
+    );
   }
 
   protected applyBulkStageOverride(): void {

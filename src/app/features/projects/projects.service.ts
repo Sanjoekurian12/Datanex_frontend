@@ -131,6 +131,18 @@ export class ProjectsService {
     return this.api.patch<ProjectMember>(`/projects/${projectId}/members/${memberId}`, { status }).pipe(map((res) => res.data!));
   }
 
+  setMemberUploadPermission(projectId: string, memberId: string, canUpload: boolean): Observable<ProjectMember> {
+    return this.api
+      .patch<ProjectMember>(`/projects/${projectId}/members/${memberId}/upload-permission`, { can_upload: canUpload })
+      .pipe(map((res) => res.data!));
+  }
+
+  setAllCollaboratorsUpload(projectId: string, canUpload: boolean): Observable<Project> {
+    return this.api
+      .patch<Project>(`/projects/${projectId}/collaborators/upload-permission`, { can_upload: canUpload })
+      .pipe(map((res) => res.data!));
+  }
+
   removeMember(projectId: string, memberId: string): Observable<void> {
     return this.api.delete<void>(`/projects/${projectId}/members/${memberId}`).pipe(map(() => undefined));
   }

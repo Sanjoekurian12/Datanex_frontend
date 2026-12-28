@@ -11,8 +11,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApiClientService } from '../../core/services/api-client.service';
 import { ProjectAccessService } from '../../core/services/project-access.service';
@@ -86,7 +87,6 @@ type ActiveEditSession =
   standalone: true,
   imports: [
     FormsModule,
-    RouterLink,
     MatIconModule,
     PageHeaderComponent,
     StatusBadgeComponent,
@@ -98,14 +98,15 @@ type ActiveEditSession =
   template: `
     <div class="dn-page dn-fade-in">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <a
-          routerLink="/annotations"
-          [queryParams]="workspace()?.data_item?.project_id ? { projectId: workspace()!.data_item.project_id } : null"
+        <button
+          type="button"
+          (click)="goBackToQueue()"
+          [disabled]="saving()"
           class="dn-btn dn-btn-ghost !px-0"
         >
           <mat-icon class="!text-[16px] !h-4 !w-4">arrow_back</mat-icon>
           Back to project queue
-        </a>
+        </button>
         @if (workspace(); as ws) {
           <div class="flex flex-wrap items-center gap-2">
             @if (queueItems().length > 0) {
@@ -1068,6 +1069,7 @@ export class AnnotationStudioComponent implements OnInit {
   protected readonly openLabelMenuUid = signal<string | null>(null);
   protected readonly openSideMenuUid = signal<string | null>(null);
   protected readonly workingAnnotations = signal<WorkingAnnotation[]>([]);
+  protected readonly lastSavedSnapshot = signal('');
   protected readonly pointerPos = signal<Point2D>({ x: 0, y: 0 });
   protected readonly canvasPointerActive = signal(false);
   protected readonly bannerMessage = signal('');
@@ -1111,6 +1113,13 @@ export class AnnotationStudioComponent implements OnInit {
         sc?.description?.trim() ||
         (sc?.reference_images?.length ?? 0) > 0,
     );
+  });
+
+  protected readonly hasUnsavedChanges = computed(() => {
+    const ws = this.workspace();
+    if (!ws || this.loading() || this.loadError()) return false;
+    if (this.draftPolygon().length >= 3 || this.draftKeypoints().length > 0) return true;
+    return this.serializeSnapshot(this.workingAnnotations()) !== this.lastSavedSnapshot();
   });
 
   protected readonly currentQueueIndex = computed(() => {
@@ -1198,17 +1207,17 @@ export class AnnotationStudioComponent implements OnInit {
         if (ws.classes.length > 0) {
           this.selectedClass.set(ws.classes[0]);
         }
-        this.workingAnnotations.set(
-          ws.annotations.map((a) => ({
-            uid: a.id,
-            class_id: a.class_id,
-            class_name: a.class_name,
-            class_color: a.class_color,
-            mode: a.mode,
-            geometry: a.geometry,
-            notes: a.notes,
-          })),
-        );
+        const mapped: WorkingAnnotation[] = ws.annotations.map((a) => ({
+          uid: a.id,
+          class_id: a.class_id,
+          class_name: a.class_name,
+          class_color: a.class_color,
+          mode: a.mode,
+          geometry: a.geometry,
+          notes: a.notes,
+        }));
+        this.workingAnnotations.set(mapped);
+        this.lastSavedSnapshot.set(this.serializeSnapshot(mapped));
         this.loading.set(false);
         this.loadProjectQueue(ws.data_item);
       },
@@ -1234,21 +1243,123 @@ export class AnnotationStudioComponent implements OnInit {
     });
   }
 
-  protected goToPreviousImage(): void {
-    const prev = this.prevItem();
-    if (prev && !this.saving()) {
-      void this.router.navigate(['/annotations', prev.id]);
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
     }
   }
 
-  protected goToNextImage(): void {
+  protected async goToPreviousImage(): Promise<void> {
+    const prev = this.prevItem();
+    if (!prev || this.saving()) return;
+    const savedOk = await this.ensureDraftSaved();
+    if (!savedOk) return;
+    void this.router.navigate(['/annotations', prev.id]);
+  }
+
+  protected async goToNextImage(): Promise<void> {
     const next = this.nextItem();
-    if (next && !this.saving()) {
-      void this.router.navigate(['/annotations', next.id]);
+    if (!next || this.saving()) return;
+    const savedOk = await this.ensureDraftSaved();
+    if (!savedOk) return;
+    void this.router.navigate(['/annotations', next.id]);
+  }
+
+  protected async goBackToQueue(): Promise<void> {
+    if (this.saving()) return;
+    const savedOk = await this.ensureDraftSaved();
+    if (!savedOk) return;
+    const projectId = this.workspace()?.data_item?.project_id;
+    void this.router.navigate(['/annotations'], projectId ? { queryParams: { projectId } } : undefined);
+  }
+
+  async ensureDraftSaved(): Promise<boolean> {
+    if (this.draftPolygon().length >= 3) {
+      this.finishPolygon();
     }
+    if (this.draftKeypoints().length > 0) {
+      this.finishKeypoints();
+    }
+
+    const ws = this.workspace();
+    if (!ws || this.loading() || this.loadError()) {
+      return true;
+    }
+    if (ws.data_item.status === 'pending_annotation_review' || ws.data_item.status === 'approved_for_dataset') {
+      return true;
+    }
+
+    const currentSnapshot = this.serializeSnapshot(this.workingAnnotations());
+    if (currentSnapshot === this.lastSavedSnapshot()) {
+      return true;
+    }
+
+    const payload: SaveAnnotationInput[] = this.workingAnnotations().map((a) => ({
+      class_id: a.class_id,
+      mode: a.mode,
+      geometry: a.geometry,
+      notes: a.notes,
+    }));
+
+    this.saving.set(true);
+    this.pendingAction.set('draft');
+    try {
+      const updated = await firstValueFrom(
+        this.annotationsService.saveAnnotations(ws.data_item.id, false, payload),
+      );
+      this.saving.set(false);
+      this.pendingAction.set(null);
+      this.workspace.set(updated);
+      const mapped: WorkingAnnotation[] = updated.annotations.map((a) => ({
+        uid: a.id,
+        class_id: a.class_id,
+        class_name: a.class_name,
+        class_color: a.class_color,
+        mode: a.mode,
+        geometry: a.geometry,
+        notes: a.notes,
+      }));
+      this.workingAnnotations.set(mapped);
+      this.lastSavedSnapshot.set(this.serializeSnapshot(mapped));
+      this.queueItems.update((list) =>
+        list.map((x) => (x.id === updated.data_item.id ? updated.data_item : x)),
+      );
+      this.toast.success('Draft auto-saved.');
+      return true;
+    } catch (err) {
+      this.saving.set(false);
+      this.pendingAction.set(null);
+      const apiErr = extractApiError(err);
+      if (apiErr.code === 'PROJECT_CODE_REQUIRED' && apiErr.details?.project_id) {
+        this.projectAccess.lockProject(apiErr.details.project_id);
+        this.projectAccess.requestUnlock(
+          apiErr.details.project_id,
+          apiErr.details.project_name || 'Project',
+          () => void this.ensureDraftSaved(),
+        );
+        return false;
+      }
+      this.bannerTone.set('error');
+      this.bannerMessage.set(apiErr.message || 'Could not save current draft before switching images.');
+      this.toast.error('Failed to auto-save draft.');
+      return false;
+    }
+  }
+
+  private serializeSnapshot(list: WorkingAnnotation[]): string {
+    return JSON.stringify(
+      list.map((a) => ({
+        class_id: a.class_id,
+        mode: a.mode,
+        geometry: a.geometry,
+        notes: a.notes || '',
+      })),
+    );
   }
 
   private resetLocalStudioState(): void {
+    this.lastSavedSnapshot.set('');
     this.selectedAnnUid.set(null);
     this.openLabelMenuUid.set(null);
     this.openSideMenuUid.set(null);
@@ -1700,6 +1811,17 @@ export class AnnotationStudioComponent implements OnInit {
         this.saving.set(false);
         this.pendingAction.set(null);
         this.workspace.set(updated);
+        const mapped: WorkingAnnotation[] = updated.annotations.map((a) => ({
+          uid: a.id,
+          class_id: a.class_id,
+          class_name: a.class_name,
+          class_color: a.class_color,
+          mode: a.mode,
+          geometry: a.geometry,
+          notes: a.notes,
+        }));
+        this.workingAnnotations.set(mapped);
+        this.lastSavedSnapshot.set(this.serializeSnapshot(mapped));
         if (submit) {
           const upcoming = this.nextItem() ?? this.prevItem();
           const projectId = updated.data_item.project_id;
@@ -1930,7 +2052,11 @@ export class AnnotationStudioComponent implements OnInit {
     }
   }
 
-  protected openBulkSubmitModal(): void {
+  protected async openBulkSubmitModal(): Promise<void> {
+    if (this.hasUnsavedChanges()) {
+      const ok = await this.ensureDraftSaved();
+      if (!ok) return;
+    }
     const drafts = this.draftQueueItems();
     this.bulkSelectedIds.set(new Set(drafts.map((d) => d.id)));
     this.bulkSubmitModalOpen.set(true);
