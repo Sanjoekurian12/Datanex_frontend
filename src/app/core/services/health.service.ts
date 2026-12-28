@@ -5,9 +5,6 @@ import { ApiClientService } from './api-client.service';
 export interface AppHealthPayload {
   service: string;
   status: string;
-  environment: string;
-  uptime: string;
-  version: string;
 }
 
 export interface SystemHealthState {

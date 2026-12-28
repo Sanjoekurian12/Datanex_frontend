@@ -71,7 +71,7 @@ import { ProjectsService } from '../projects/projects.service';
                 [class.bg-emerald-500]="!health.state().checking && health.state().apiOnline && health.state().dbOnline"
                 [class.bg-rose-500]="!health.state().checking && !(health.state().apiOnline && health.state().dbOnline)"
               ></span>
-              {{ health.state().checking ? 'Checking services' : health.state().apiOnline && health.state().dbOnline ? 'All systems operational' : 'Backend unavailable' }}
+              {{ health.state().checking ? 'Checking services' : health.state().apiOnline && health.state().dbOnline ? 'All systems operational' : 'Service unavailable' }}
             </p>
           </div>
           <a routerLink="/projects" class="dn-btn dn-btn-primary">
@@ -456,7 +456,7 @@ export class DashboardComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(err?.error?.message || 'Could not reach DATANEX backend.');
+        this.error.set(err?.error?.message || 'Service is temporarily unavailable. Please try again.');
         this.toast.error('Failed to load dashboard metrics.');
         this.loading.set(false);
       },

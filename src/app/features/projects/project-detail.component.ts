@@ -1327,7 +1327,7 @@ interface ProjectSectionLink {
                         </div>
                       </div>
                     } @else if (s3UploadRecords().length > 0) {
-                      <!-- Step 2 & 3: Per-image S3 Upload Status + Option for Review -->
+                      <!-- Step 2 & 3: Per-image Upload Status + Option for Review -->
                       <div class="mt-4 space-y-3">
                         <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-4 space-y-3">
                           <div class="flex flex-wrap items-center justify-between gap-3">

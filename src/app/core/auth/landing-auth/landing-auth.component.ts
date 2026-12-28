@@ -112,7 +112,7 @@ import { extractApiError } from '../../../shared/models/api-response.model';
             <span>
               {{ health.state().apiOnline && health.state().dbOnline ? 'Online' : health.state().checking ? 'Checking...' : 'Offline' }}
             </span>
-            <button type="button" (click)="refreshHealthSmooth()" class="ml-0.5 text-slate-400 hover:text-white" aria-label="Recheck backend health">
+            <button type="button" (click)="refreshHealthSmooth()" class="ml-0.5 text-slate-400 hover:text-white" aria-label="Refresh service status">
               <mat-icon class="!text-[14px] !h-3.5 !w-3.5" [class.dn-slow-spin]="cardBarActive()">refresh</mat-icon>
             </button>
           </div>

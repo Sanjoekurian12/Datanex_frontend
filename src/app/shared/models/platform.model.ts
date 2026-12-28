@@ -31,9 +31,6 @@ export interface ProjectReferenceImage {
   file_name: string;
   original_file_name?: string;
   canonical_stem?: string;
-  s3_key?: string;
-  label_txt_key?: string;
-  label_json_key?: string;
   file_url: string;
   caption?: string;
   example_type: 'reference' | 'good' | 'avoid';
@@ -165,9 +162,6 @@ export interface DuplicateEvidence {
   file_name: string;
   original_file_name?: string;
   canonical_stem?: string;
-  s3_key?: string;
-  label_txt_key?: string;
-  label_json_key?: string;
   file_url: string;
   uploaded_by_name?: string;
   status: string;
@@ -192,9 +186,6 @@ export interface DataItemFingerprint {
   file_name: string;
   original_file_name?: string;
   canonical_stem?: string;
-  s3_key?: string;
-  label_txt_key?: string;
-  label_json_key?: string;
   file_url: string;
   uploaded_by_name?: string;
   status: string;
@@ -219,9 +210,6 @@ export interface BatchSampleItem {
   file_name: string;
   original_file_name?: string;
   canonical_stem?: string;
-  s3_key?: string;
-  label_txt_key?: string;
-  label_json_key?: string;
   file_url: string;
 }
 
@@ -284,9 +272,6 @@ export interface DataItem {
   file_name: string;
   original_file_name?: string;
   canonical_stem?: string;
-  s3_key?: string;
-  label_txt_key?: string;
-  label_json_key?: string;
   file_url: string;
   mime_type: string;
   file_size: number;
