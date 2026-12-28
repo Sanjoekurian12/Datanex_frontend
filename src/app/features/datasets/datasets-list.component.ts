@@ -97,7 +97,7 @@ import { DatasetsService } from './datasets.service';
       }
 
       @if (loading()) {
-        <dn-loading-skeleton [count]="4" gridClass="grid-cols-1 md:grid-cols-2" />
+        <dn-loading-skeleton [count]="4" gridClass="grid-cols-1" />
       } @else if (datasets().length === 0 && !error()) {
         <dn-empty-state
           icon="dataset"
@@ -111,199 +111,230 @@ import { DatasetsService } from './datasets.service';
           description="Adjust your search or annotation mode filter to see available releases."
         />
       } @else {
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          @for (ds of filteredDatasets(); track ds.project_id) {
-            <article class="dn-card dn-card-interactive p-4 sm:p-5 flex flex-col gap-4">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <p class="dn-eyebrow">{{ formatMode(ds.annotation_type) }}</p>
-                  <h2 class="mt-1.5 text-base font-semibold tracking-tight truncate">{{ ds.project_name }}</h2>
-                  <p class="dn-caption mt-1">
-                    @if (ds.unreleased_items > 0 && ds.latest_version) {
-                      <span class="font-medium text-amber-600 dark:text-amber-300">
-                        +{{ ds.unreleased_items }} new approved item{{ ds.unreleased_items === 1 ? '' : 's' }} added since {{ ds.latest_version }}
-                      </span>
-                    } @else if (ds.latest_version) {
-                      <span>Up to date with {{ ds.latest_version }}</span>
-                    } @else {
-                      <span>Ready to snapshot v1</span>
-                    }
-                  </p>
-                </div>
-                <div class="flex shrink-0 flex-col items-end gap-1.5">
-                  <dn-status-badge [label]="ds.approved_items + ' approved'" tone="success" />
-                  @if (ds.latest_version) {
-                    <span class="dn-code !text-[11px]">Latest {{ ds.latest_version }}</span>
-                  }
-                </div>
-              </div>
-
-              <div class="grid grid-cols-3 gap-2.5">
-                <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] px-3 py-2.5">
-                  <p class="dn-caption">Approved items</p>
-                  <p class="mt-1 text-lg font-semibold tracking-tight dn-data-value">{{ ds.approved_items }}</p>
-                </div>
-                <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] px-3 py-2.5">
-                  <p class="dn-caption">Labels</p>
-                  <p class="mt-1 text-lg font-semibold tracking-tight dn-data-value">{{ ds.total_annotations }}</p>
-                </div>
-                <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] px-3 py-2.5">
-                  <p class="dn-caption">Saved versions</p>
-                  <p class="mt-1 text-lg font-semibold tracking-tight dn-data-value">{{ ds.versions.length }}</p>
-                </div>
-              </div>
-
-              <div class="flex flex-wrap gap-1.5 min-h-[1.75rem]">
-                @for (cls of ds.classes.slice(0, 4); track cls.id) {
-                  <span class="dn-chip !normal-case !tracking-normal">
-                    <span class="h-2 w-2 rounded-full" [style.backgroundColor]="cls.color"></span>
-                    {{ cls.name }}
-                  </span>
-                }
-                @if (ds.classes.length > 4) {
-                  <span class="dn-chip">+{{ ds.classes.length - 4 }} more</span>
-                }
-              </div>
-
-              <!-- Saved Versions Snapshot List -->
-              <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-3.5 space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--dn-text-subtle)]">Dataset Versions</p>
-                    <p class="dn-caption">Every saved version remains immutable and downloadable at any time.</p>
-                  </div>
-                  <button
-                    type="button"
-                    (click)="openCreateVersionModal(ds)"
-                    [disabled]="ds.approved_items === 0"
-                    class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
-                  >
-                    <mat-icon class="!text-[15px] !h-4 !w-4">add_circle</mat-icon>
-                    Create v{{ nextVersionNum(ds) }}
-                  </button>
-                </div>
-
-                @if (ds.versions.length === 0) {
-                  <p class="rounded-lg border border-dashed border-[var(--dn-border)] px-3 py-2.5 text-xs text-[var(--dn-text-muted)]">
-                    No versions saved yet. Click <strong>Create v1</strong> to save your first downloadable release snapshot.
-                  </p>
-                } @else {
-                  <div class="max-h-52 space-y-2 overflow-y-auto pr-0.5">
-                    @for (ver of ds.versions; track ver.id) {
-                      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface)] px-3 py-2">
-                        <div class="min-w-0">
-                          <div class="flex flex-wrap items-center gap-2">
-                            <span class="dn-code !font-bold !text-indigo-600 dark:!text-indigo-300">{{ ver.version_tag }}</span>
-                            <span class="text-xs font-medium">{{ ver.item_count }} items · {{ ver.annotation_count }} labels</span>
-                            <span class="dn-chip !px-2 !py-0.5 !text-[10px]">
-                              {{ formatVersionSplit(ver) }}
+        <div class="dn-card overflow-hidden">
+          <div class="dn-table-wrap !border-0 !rounded-none">
+            <table class="dn-table min-w-[920px]">
+              <thead>
+                <tr>
+                  <th class="dn-th">Project</th>
+                  <th class="dn-th">Classes</th>
+                  <th class="dn-th">Approved Data</th>
+                  <th class="dn-th">Versions</th>
+                  <th class="dn-th text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ds of filteredDatasets(); track ds.project_id) {
+                  <tr class="dn-tr">
+                    <!-- Project & Release Sync Status -->
+                    <td class="dn-td max-w-[280px]">
+                      <div class="min-w-0">
+                        <p class="dn-eyebrow">{{ formatMode(ds.annotation_type) }}</p>
+                        <p class="mt-0.5 truncate text-sm font-semibold tracking-tight text-[var(--dn-text)]" [title]="ds.project_name">
+                          {{ ds.project_name }}
+                        </p>
+                        <p class="dn-caption mt-0.5">
+                          @if (ds.unreleased_items > 0 && ds.latest_version) {
+                            <span class="font-medium text-amber-600 dark:text-amber-300">
+                              +{{ ds.unreleased_items }} new approved item{{ ds.unreleased_items === 1 ? '' : 's' }} since {{ ds.latest_version }}
                             </span>
-                          </div>
-                          <p class="text-[11px] text-[var(--dn-text-muted)] truncate mt-0.5">
-                            {{ ver.created_at | date: 'MMM d, y · h:mm a' }} · {{ ver.created_by_name }}
-                            @if (ver.notes) {
-                              · {{ ver.notes }}
-                            }
-                          </p>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            (click)="inspectVersion(ds.project_id, ver)"
-                            [disabled]="inspectBusyId() === ver.id"
-                            class="dn-btn dn-btn-ghost !px-2 !py-1 !text-[11px]"
-                            title="Inspect items in this version"
-                          >
-                            <mat-icon class="!text-[14px] !h-3.5 !w-3.5">visibility</mat-icon>
-                            Inspect
-                          </button>
-                          <button
-                            type="button"
-                            (click)="downloadVersionExport(ds.project_id, ds.project_slug, ver, 'yolo')"
-                            [disabled]="isVersionExportBusy(ver.id, 'yolo')"
-                            class="dn-btn dn-btn-primary !px-2.5 !py-1 !text-[11px]"
-                            title="Download YOLO ZIP archive with data.yaml, images, and labels folders"
-                          >
-                            <mat-icon class="!text-[13px] !h-3.5 !w-3.5">folder_zip</mat-icon>
-                            {{ isVersionExportBusy(ver.id, 'yolo') ? 'Zipping...' : 'YOLO ZIP' }}
-                          </button>
-                          <button
-                            type="button"
-                            (click)="downloadVersionExport(ds.project_id, ds.project_slug, ver, 'coco')"
-                            [disabled]="isVersionExportBusy(ver.id, 'coco')"
-                            class="dn-btn dn-btn-secondary !px-2 !py-1 !text-[11px]"
-                          >
-                            {{ isVersionExportBusy(ver.id, 'coco') ? '...' : 'COCO' }}
-                          </button>
-                          <button
-                            type="button"
-                            (click)="downloadVersionExport(ds.project_id, ds.project_slug, ver, 'json')"
-                            [disabled]="isVersionExportBusy(ver.id, 'json')"
-                            class="dn-btn dn-btn-secondary !px-2 !py-1 !text-[11px]"
-                          >
-                            {{ isVersionExportBusy(ver.id, 'json') ? '...' : 'JSON' }}
-                          </button>
-                          <button
-                            type="button"
-                            (click)="deleteVersion(ds.project_id, ver)"
-                            [disabled]="deletingVersionId() === ver.id"
-                            class="dn-btn dn-btn-danger !px-2 !py-1 !text-[11px]"
-                            [title]="'Delete ' + ver.version_tag"
-                            [attr.aria-label]="'Delete version ' + ver.version_tag"
-                          >
-                            <mat-icon class="!text-[14px] !h-3.5 !w-3.5">delete_outline</mat-icon>
-                          </button>
-                        </div>
+                          } @else if (ds.latest_version) {
+                            <span>Up to date with {{ ds.latest_version }}</span>
+                          } @else {
+                            <span>Ready to snapshot v1</span>
+                          }
+                        </p>
                       </div>
-                    }
-                  </div>
-                }
-              </div>
+                    </td>
 
-              <div class="mt-auto pt-3 border-t border-[var(--dn-border)] flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  (click)="inspectDataset(ds.project_id)"
-                  [disabled]="inspectBusyId() === ds.project_id || ds.approved_items === 0"
-                  class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
-                >
-                  <mat-icon class="!text-[16px] !h-4 !w-4">
-                    {{ inspectBusyId() === ds.project_id ? 'hourglass_top' : 'visibility' }}
-                  </mat-icon>
-                  {{ inspectBusyId() === ds.project_id ? 'Loading...' : 'Inspect live' }}
-                </button>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="dn-caption mr-1">Live export</span>
-                  <button
-                    type="button"
-                    (click)="downloadExport(ds.project_id, ds.project_slug, 'coco')"
-                    [disabled]="isExportBusy(ds.project_id, 'coco') || ds.approved_items === 0"
-                    class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-[11px]"
-                  >
-                    {{ isExportBusy(ds.project_id, 'coco') ? 'Exporting...' : 'COCO' }}
-                  </button>
-                  <button
-                    type="button"
-                    (click)="downloadExport(ds.project_id, ds.project_slug, 'yolo')"
-                    [disabled]="isExportBusy(ds.project_id, 'yolo') || ds.approved_items === 0"
-                    class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-[11px]"
-                    title="Download live YOLO ZIP"
-                  >
-                    {{ isExportBusy(ds.project_id, 'yolo') ? 'Zipping...' : 'YOLO ZIP' }}
-                  </button>
-                  <button
-                    type="button"
-                    (click)="downloadExport(ds.project_id, ds.project_slug, 'json')"
-                    [disabled]="isExportBusy(ds.project_id, 'json') || ds.approved_items === 0"
-                    class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-[11px]"
-                  >
-                    {{ isExportBusy(ds.project_id, 'json') ? 'Exporting...' : 'JSON' }}
-                  </button>
-                </div>
-              </div>
-            </article>
-          }
+                    <!-- Label Classes -->
+                    <td class="dn-td max-w-[240px]">
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (cls of ds.classes.slice(0, 3); track cls.id) {
+                          <span class="dn-chip !normal-case !tracking-normal !text-[11px]">
+                            <span class="h-2 w-2 rounded-full shrink-0" [style.backgroundColor]="cls.color"></span>
+                            {{ cls.name }}
+                          </span>
+                        }
+                        @if (ds.classes.length > 3) {
+                          <span class="dn-chip !text-[11px]">+{{ ds.classes.length - 3 }} more</span>
+                        }
+                        @if (ds.classes.length === 0) {
+                          <span class="dn-caption">No classes</span>
+                        }
+                      </div>
+                    </td>
+
+                    <!-- Approved Data Counts -->
+                    <td class="dn-td">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <dn-status-badge [label]="ds.approved_items + ' approved'" tone="success" />
+                        <span class="dn-caption dn-data-value">{{ ds.total_annotations }} labels</span>
+                      </div>
+                    </td>
+
+                    <!-- Versions Summary & Expand Toggle -->
+                    <td class="dn-td">
+                      <div class="flex flex-wrap items-center gap-2">
+                        @if (ds.latest_version) {
+                          <span class="dn-code !font-bold !text-indigo-600 dark:!text-indigo-300">{{ ds.latest_version }}</span>
+                        }
+                        <button
+                          type="button"
+                          (click)="toggleVersionsRow(ds.project_id)"
+                          class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-xs"
+                          [attr.aria-expanded]="isVersionsExpanded(ds.project_id)"
+                        >
+                          <mat-icon class="!text-[15px] !h-4 !w-4">
+                            {{ isVersionsExpanded(ds.project_id) ? 'expand_less' : 'expand_more' }}
+                          </mat-icon>
+                          {{ ds.versions.length }} {{ ds.versions.length === 1 ? 'version' : 'versions' }}
+                        </button>
+                      </div>
+                    </td>
+
+                    <!-- Project Actions -->
+                    <td class="dn-td text-right">
+                      <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          (click)="inspectDataset(ds.project_id)"
+                          [disabled]="inspectBusyId() === ds.project_id || ds.approved_items === 0"
+                          class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
+                        >
+                          <mat-icon class="!text-[15px] !h-4 !w-4">
+                            {{ inspectBusyId() === ds.project_id ? 'hourglass_top' : 'visibility' }}
+                          </mat-icon>
+                          {{ inspectBusyId() === ds.project_id ? 'Loading...' : 'Inspect live' }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="openCreateVersionModal(ds)"
+                          [disabled]="ds.approved_items === 0"
+                          class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                        >
+                          <mat-icon class="!text-[15px] !h-4 !w-4">add_circle</mat-icon>
+                          Create v{{ nextVersionNum(ds) }}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  @if (isVersionsExpanded(ds.project_id)) {
+                    <tr class="bg-[var(--dn-surface-subtle)]/70">
+                      <td colspan="5" class="p-3 sm:p-4 border-b border-[var(--dn-border)]">
+                        <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface)] overflow-hidden">
+                          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dn-border)] px-3.5 py-2.5 bg-[var(--dn-surface-subtle)]">
+                            <div>
+                              <p class="text-[11px] font-semibold uppercase tracking-wider text-[var(--dn-text-subtle)]">
+                                Saved Versions — {{ ds.project_name }}
+                              </p>
+                              <p class="dn-caption">Immutable release snapshots available for download in YOLO ZIP, COCO, or JSON.</p>
+                            </div>
+                          </div>
+
+                          @if (ds.versions.length === 0) {
+                            <div class="px-4 py-4 text-xs text-[var(--dn-text-muted)]">
+                              No versions saved yet. Click <strong>Create v1</strong> to save your first downloadable release snapshot.
+                            </div>
+                          } @else {
+                            <div class="dn-table-wrap !border-0 !rounded-none">
+                              <table class="dn-table min-w-[760px]">
+                                <thead>
+                                  <tr>
+                                    <th class="dn-th">Version</th>
+                                    <th class="dn-th">Items &amp; Labels</th>
+                                    <th class="dn-th">Split</th>
+                                    <th class="dn-th">Created &amp; Notes</th>
+                                    <th class="dn-th text-right">Download &amp; Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  @for (ver of ds.versions; track ver.id) {
+                                    <tr class="dn-tr">
+                                      <td class="dn-td">
+                                        <span class="dn-code !font-bold !text-indigo-600 dark:!text-indigo-300">{{ ver.version_tag }}</span>
+                                      </td>
+                                      <td class="dn-td text-xs font-medium">
+                                        {{ ver.item_count }} items · {{ ver.annotation_count }} labels
+                                      </td>
+                                      <td class="dn-td">
+                                        <span class="dn-chip !px-2 !py-0.5 !text-[10px]">
+                                          {{ formatVersionSplit(ver) }}
+                                        </span>
+                                      </td>
+                                      <td class="dn-td max-w-[240px]">
+                                        <p class="text-xs text-[var(--dn-text-muted)] truncate" [title]="(ver.created_by_name || '') + (ver.notes ? ' · ' + ver.notes : '')">
+                                          {{ ver.created_at | date: 'MMM d, y · h:mm a' }} · {{ ver.created_by_name }}
+                                          @if (ver.notes) {
+                                            · {{ ver.notes }}
+                                          }
+                                        </p>
+                                      </td>
+                                      <td class="dn-td text-right">
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                          <button
+                                            type="button"
+                                            (click)="inspectVersion(ds.project_id, ver)"
+                                            [disabled]="inspectBusyId() === ver.id"
+                                            class="dn-btn dn-btn-ghost !px-2 !py-1 !text-[11px]"
+                                            title="Inspect items in this version"
+                                          >
+                                            <mat-icon class="!text-[14px] !h-3.5 !w-3.5">visibility</mat-icon>
+                                            Inspect
+                                          </button>
+                                          <button
+                                            type="button"
+                                            (click)="downloadVersionExport(ds.project_id, ds.project_slug, ver, 'yolo')"
+                                            [disabled]="isVersionExportBusy(ver.id, 'yolo')"
+                                            class="dn-btn dn-btn-primary !px-2.5 !py-1 !text-[11px]"
+                                            title="Download YOLO ZIP archive with data.yaml, images, and labels folders"
+                                          >
+                                            <mat-icon class="!text-[13px] !h-3.5 !w-3.5">folder_zip</mat-icon>
+                                            {{ isVersionExportBusy(ver.id, 'yolo') ? 'Zipping...' : 'YOLO ZIP' }}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            (click)="downloadVersionExport(ds.project_id, ds.project_slug, ver, 'coco')"
+                                            [disabled]="isVersionExportBusy(ver.id, 'coco')"
+                                            class="dn-btn dn-btn-secondary !px-2 !py-1 !text-[11px]"
+                                          >
+                                            {{ isVersionExportBusy(ver.id, 'coco') ? '...' : 'COCO' }}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            (click)="downloadVersionExport(ds.project_id, ds.project_slug, ver, 'json')"
+                                            [disabled]="isVersionExportBusy(ver.id, 'json')"
+                                            class="dn-btn dn-btn-secondary !px-2 !py-1 !text-[11px]"
+                                          >
+                                            {{ isVersionExportBusy(ver.id, 'json') ? '...' : 'JSON' }}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            (click)="deleteVersion(ds.project_id, ver)"
+                                            [disabled]="deletingVersionId() === ver.id"
+                                            class="dn-btn dn-btn-danger !px-2 !py-1 !text-[11px]"
+                                            [title]="'Delete ' + ver.version_tag"
+                                            [attr.aria-label]="'Delete version ' + ver.version_tag"
+                                          >
+                                            <mat-icon class="!text-[14px] !h-3.5 !w-3.5">delete_outline</mat-icon>
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
         </div>
       }
 
@@ -688,6 +719,7 @@ export class DatasetsListComponent implements OnInit {
   protected readonly modeFilter = signal<'all' | DatasetSummary['annotation_type']>('all');
   protected readonly inspectBusyId = signal<string | null>(null);
   protected readonly exportBusyKey = signal<string | null>(null);
+  protected readonly expandedProjectIds = signal<Set<string>>(new Set());
   protected readonly deletingItemId = signal<string | null>(null);
   protected readonly deletingVersionId = signal<string | null>(null);
   protected readonly timelineItemId = signal<string | null>(null);
@@ -727,6 +759,22 @@ export class DatasetsListComponent implements OnInit {
     this.loadDatasets();
   }
 
+  protected isVersionsExpanded(projectId: string): boolean {
+    return this.expandedProjectIds().has(projectId);
+  }
+
+  protected toggleVersionsRow(projectId: string): void {
+    this.expandedProjectIds.update((cur) => {
+      const next = new Set(cur);
+      if (next.has(projectId)) {
+        next.delete(projectId);
+      } else {
+        next.add(projectId);
+      }
+      return next;
+    });
+  }
+
   protected loadDatasets(): void {
     this.loading.set(true);
     this.error.set(null);
@@ -734,6 +782,12 @@ export class DatasetsListComponent implements OnInit {
       next: (list) => {
         this.datasets.set(list);
         this.loading.set(false);
+        if (this.expandedProjectIds().size === 0) {
+          const withVersions = list.find((d) => d.versions.length > 0);
+          if (withVersions) {
+            this.expandedProjectIds.set(new Set([withVersions.project_id]));
+          }
+        }
       },
       error: () => {
         this.error.set('The dataset list could not be retrieved. Check your connection and try again.');
@@ -909,6 +963,7 @@ export class DatasetsListComponent implements OnInit {
           this.creatingVersion.set(false);
           this.versionTarget.set(null);
           this.versionNotes = '';
+          this.expandedProjectIds.update((cur) => new Set(cur).add(target.project_id));
           this.toast.success(`Saved dataset ${created.version_tag} (${created.item_count} items).`);
           this.loadDatasets();
         },
@@ -973,37 +1028,6 @@ export class DatasetsListComponent implements OnInit {
     return this.exportBusyKey() === `ver:${versionId}:${format}`;
   }
 
-  protected downloadExport(projectId: string, slug: string, format: 'coco' | 'yolo' | 'json'): void {
-    const key = `${projectId}:${format}`;
-    this.exportBusyKey.set(key);
-    if (format === 'yolo') {
-      this.datasetsService.exportDatasetZip(projectId).subscribe({
-        next: (blob) => {
-          this.triggerBlobDownload(blob, `${slug}-live-yolo.zip`);
-          this.exportBusyKey.set(null);
-          this.toast.success('Live YOLO ZIP downloaded.');
-        },
-        error: () => {
-          this.exportBusyKey.set(null);
-          this.toast.error('Could not export live YOLO ZIP.');
-        },
-      });
-      return;
-    }
-
-    this.datasetsService.exportDataset(projectId, format).subscribe({
-      next: (payload) => {
-        this.saveJsonDownload(payload, `${slug}-live-${format}.json`);
-        this.exportBusyKey.set(null);
-        this.toast.success(`Live ${format.toUpperCase()} export downloaded.`);
-      },
-      error: () => {
-        this.exportBusyKey.set(null);
-        this.toast.error(`Could not export ${format.toUpperCase()} dataset.`);
-      },
-    });
-  }
-
   private saveJsonDownload(payload: unknown, filename: string): void {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     this.triggerBlobDownload(blob, filename);
@@ -1016,10 +1040,6 @@ export class DatasetsListComponent implements OnInit {
     anchor.download = filename;
     anchor.click();
     URL.revokeObjectURL(url);
-  }
-
-  protected isExportBusy(projectId: string, format: 'coco' | 'yolo' | 'json'): boolean {
-    return this.exportBusyKey() === `${projectId}:${format}`;
   }
 
   protected toSvgPoints(points: Point2D[]): string {

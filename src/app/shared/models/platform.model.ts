@@ -117,6 +117,7 @@ export interface ProjectMember {
   email: string;
   role: 'admin' | 'collaborator';
   status: 'pending' | 'approved' | 'rejected';
+  can_upload: boolean;
   access_code?: string;
   requested_at: string;
   joined_at?: string;
@@ -142,6 +143,7 @@ export interface Project {
   owner_name: string;
   my_access_status: 'approved' | 'pending' | 'rejected' | 'none';
   my_project_role: 'admin' | 'collaborator';
+  my_can_upload?: boolean;
   requires_access_code?: boolean;
   classes: ProjectClass[];
   members?: ProjectMember[];

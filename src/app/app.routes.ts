@@ -63,6 +63,10 @@ export const routes: Routes = [
       },
       {
         path: 'annotations/:itemId',
+        canDeactivate: [
+          (component: { ensureDraftSaved?: () => Promise<boolean> | boolean }) =>
+            component?.ensureDraftSaved ? component.ensureDraftSaved() : true,
+        ],
         loadComponent: () =>
           import('./features/annotations/annotation-studio.component').then((m) => m.AnnotationStudioComponent),
       },

@@ -170,7 +170,7 @@ import { ProjectsService } from '../projects/projects.service';
         </div>
 
         <div class="hidden md:block dn-card overflow-hidden">
-          <div class="dn-table-wrap">
+          <div class="dn-table-wrap !border-0 !rounded-none">
             <table class="dn-table">
               <thead>
                 <tr>

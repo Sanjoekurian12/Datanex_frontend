@@ -25,6 +25,7 @@ import {
   ProjectAssignmentOverview,
   ProjectClass,
   ProjectHealth,
+  ProjectMember,
   ProjectReferenceImage,
   UserSummary,
 } from '../../shared/models/platform.model';
@@ -333,13 +334,28 @@ interface ProjectSectionLink {
                         </span>
                         <mat-icon class="!text-[17px] !h-[17px] !w-[17px] text-[var(--dn-text-subtle)]">chevron_right</mat-icon>
                       </button>
-                      <button type="button" (click)="setSection('upload')" class="dn-list-row w-full text-left">
-                        <span class="flex items-center gap-2.5 text-sm font-medium">
-                          <mat-icon class="!text-[18px] !h-[18px] !w-[18px] text-cyan-500">cloud_upload</mat-icon>
-                          Add project data
-                        </span>
-                        <mat-icon class="!text-[17px] !h-[17px] !w-[17px] text-[var(--dn-text-subtle)]">chevron_right</mat-icon>
-                      </button>
+                      @if (canUploadToProject()) {
+                        <button type="button" (click)="setSection('upload')" class="dn-list-row w-full text-left">
+                          <span class="flex items-center gap-2.5 text-sm font-medium">
+                            <mat-icon class="!text-[18px] !h-[18px] !w-[18px] text-cyan-500">cloud_upload</mat-icon>
+                            Add project data
+                          </span>
+                          <mat-icon class="!text-[17px] !h-[17px] !w-[17px] text-[var(--dn-text-subtle)]">chevron_right</mat-icon>
+                        </button>
+                      } @else {
+                        <div
+                          class="dn-list-row w-full cursor-not-allowed opacity-70"
+                          title="Data upload has been blocked for your account on this project"
+                        >
+                          <span class="flex items-center gap-2.5 text-sm font-medium text-[var(--dn-text-muted)]">
+                            <mat-icon class="!text-[18px] !h-[18px] !w-[18px] text-amber-500">block</mat-icon>
+                            Add project data
+                          </span>
+                          <span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                            Blocked
+                          </span>
+                        </div>
+                      }
                       @if (isProjectAdmin()) {
                         <button type="button" (click)="setSection('assignments')" class="dn-list-row w-full text-left">
                           <span class="flex items-center gap-2.5 text-sm font-medium">
@@ -847,7 +863,7 @@ interface ProjectSectionLink {
                       }
                     </div>
 
-                    <div class="hidden md:block dn-table-wrap rounded-xl border border-[var(--dn-border)] overflow-hidden">
+                    <div class="hidden md:block dn-table-wrap">
                       <table class="dn-table">
                         <thead>
                           <tr>
@@ -957,6 +973,27 @@ interface ProjectSectionLink {
             }
 
             @case ('upload') {
+              @if (!canUploadToProject()) {
+                <section class="dn-slide-up dn-card">
+                  <div class="dn-card-header">
+                    <div>
+                      <p class="dn-eyebrow">Ingestion</p>
+                      <h2 class="mt-1 text-base font-semibold tracking-tight">Add project data</h2>
+                    </div>
+                  </div>
+                  <div class="dn-card-body">
+                    <div class="flex flex-col items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/5 px-6 py-12 text-center">
+                      <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                        <mat-icon class="!text-[26px] !h-[26px] !w-[26px]">block</mat-icon>
+                      </div>
+                      <h3 class="mt-4 text-base font-semibold">Data upload is disabled for your account</h3>
+                      <p class="mt-1.5 max-w-md text-sm text-[var(--dn-text-muted)]">
+                        A project administrator has blocked collaborator image uploads on <strong>{{ p.name }}</strong>. You can still view project guidelines, inspect classes, and complete assigned annotations.
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              } @else {
               <section class="dn-slide-up dn-card">
                 <div class="dn-card-header">
                   <div>
@@ -1157,150 +1194,135 @@ interface ProjectSectionLink {
                             </div>
                           </div>
 
-                          <!-- Preview Gallery Strip -->
-                          <div class="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
-                            @for (entry of scannedUploads(); track entry.uid) {
-                              <div
-                                class="group relative overflow-hidden rounded-lg border bg-slate-950 transition-all"
-                                [class.border-indigo-500]="isUploadSelected(entry.uid)"
-                                [class.ring-2]="isUploadSelected(entry.uid)"
-                                [class.ring-indigo-500/40]="isUploadSelected(entry.uid)"
-                                [class.border-[var(--dn-border)]]="!isUploadSelected(entry.uid)"
-                              >
-                                <input
-                                  type="checkbox"
-                                  [checked]="isUploadSelected(entry.uid)"
-                                  (change)="toggleUploadSelection(entry.uid)"
-                                  [aria-label]="'Select ' + entry.file.name"
-                                  class="absolute left-1.5 top-1.5 z-10 h-3.5 w-3.5 rounded border-white/40 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                                />
-                                <button
-                                  type="button"
-                                  (click)="previewStagedEntry.set(entry)"
-                                  class="block h-20 w-full focus:outline-none"
-                                  title="Click to preview full size"
+                          <!-- Single Unified Preview Card Grid -->
+                          <div class="max-h-[34rem] overflow-y-auto pr-1">
+                            <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                              @for (entry of scannedUploads(); track entry.uid) {
+                                <article
+                                  class="group flex flex-col overflow-hidden rounded-xl border transition-all"
+                                  [class.ring-2]="isUploadSelected(entry.uid)"
+                                  [class.ring-indigo-500]="isUploadSelected(entry.uid)"
+                                  [class.border-rose-500/50]="entry.hasErrors"
+                                  [class.bg-rose-500/5]="entry.hasErrors"
+                                  [class.border-amber-500/50]="!entry.hasErrors && entry.hasWarnings"
+                                  [class.bg-amber-500/5]="!entry.hasErrors && entry.hasWarnings"
+                                  [class.border-[var(--dn-border)]]="!entry.hasWarnings"
+                                  [class.bg-[var(--dn-surface)]]="!entry.hasWarnings"
                                 >
-                                  <img
-                                    [src]="entry.previewUrl"
-                                    [alt]="entry.file.name"
-                                    class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                                  />
-                                  <span class="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/0 opacity-0 transition-all group-hover:bg-slate-950/45 group-hover:opacity-100">
-                                    <mat-icon class="!text-[18px] !h-[18px] !w-[18px] text-white">zoom_in</mat-icon>
-                                  </span>
-                                </button>
-                                <div class="bg-slate-950/85 px-1.5 py-1 text-[10px] text-slate-200 truncate">
-                                  {{ entry.file.name }}
-                                </div>
-                              </div>
-                            }
-                          </div>
+                                  <div class="relative h-28 w-full overflow-hidden bg-slate-950">
+                                    <label
+                                      class="absolute left-1.5 top-1.5 z-20 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/25 bg-slate-900/80 shadow-sm"
+                                      title="Select image for upload"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        [checked]="isUploadSelected(entry.uid)"
+                                        (change)="toggleUploadSelection(entry.uid)"
+                                        [aria-label]="'Select ' + entry.file.name"
+                                        class="h-3.5 w-3.5 rounded border-white/40 text-indigo-500 focus:ring-indigo-500 cursor-pointer"
+                                      />
+                                    </label>
 
-                          <div class="max-h-80 space-y-2 overflow-y-auto pr-1">
-                            @for (entry of scannedUploads(); track entry.uid) {
-                              <div
-                                class="rounded-xl border p-3 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between transition-colors"
-                                [class.ring-2]="isUploadSelected(entry.uid)"
-                                [class.ring-indigo-500/40]="isUploadSelected(entry.uid)"
-                                [class.border-rose-500/40]="entry.hasErrors"
-                                [class.bg-rose-500/5]="entry.hasErrors"
-                                [class.border-amber-500/40]="!entry.hasErrors && entry.hasWarnings"
-                                [class.bg-amber-500/5]="!entry.hasErrors && entry.hasWarnings"
-                                [class.border-[var(--dn-border)]]="!entry.hasWarnings"
-                                [class.bg-[var(--dn-surface)]]="!entry.hasWarnings"
-                              >
-                                <div class="flex min-w-0 flex-1 items-start gap-3">
-                                  <input
-                                    type="checkbox"
-                                    [checked]="isUploadSelected(entry.uid)"
-                                    (change)="toggleUploadSelection(entry.uid)"
-                                    [aria-label]="'Select ' + entry.file.name"
-                                    class="mt-1 h-4 w-4 shrink-0 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                                  />
-                                  <button
-                                    type="button"
-                                    (click)="previewStagedEntry.set(entry)"
-                                    class="group relative h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--dn-border)] bg-slate-950 focus:outline-none"
-                                    title="Preview full image"
-                                  >
-                                    <img
-                                      [src]="entry.previewUrl"
-                                      [alt]="entry.file.name"
-                                      class="h-full w-full object-cover"
-                                    />
-                                  </button>
-                                  <div class="min-w-0 flex-1 space-y-1.5">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                      <span class="truncate text-xs font-semibold text-[var(--dn-text)]">{{ entry.file.name }}</span>
-                                      @if (relativeFolderPath(entry.file); as relPath) {
-                                        <span class="rounded-md bg-slate-500/10 px-1.5 py-0.5 font-mono text-[10px] text-[var(--dn-text-muted)]">
-                                          {{ relPath }}
+                                    <button
+                                      type="button"
+                                      (click)="removeScannedUpload(entry.uid)"
+                                      class="absolute right-1.5 top-1.5 z-20 inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/20 bg-slate-900/85 text-rose-300 shadow-sm transition-colors hover:bg-rose-600 hover:text-white"
+                                      title="Delete image from upload queue"
+                                      aria-label="Delete image from upload queue"
+                                    >
+                                      <mat-icon class="!text-[15px] !h-4 !w-4">delete_outline</mat-icon>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      (click)="previewStagedEntry.set(entry)"
+                                      class="block h-full w-full focus:outline-none"
+                                      title="Click to inspect full-size preview and flags"
+                                    >
+                                      <img
+                                        [src]="entry.previewUrl"
+                                        [alt]="entry.file.name"
+                                        class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                      />
+                                      <span class="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/0 opacity-0 transition-all group-hover:bg-slate-950/40 group-hover:opacity-100">
+                                        <mat-icon class="!text-[20px] !h-5 !w-5 text-white">zoom_in</mat-icon>
+                                      </span>
+                                    </button>
+
+                                    <div class="pointer-events-none absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
+                                      @if (entry.hasErrors) {
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-rose-600/95 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+                                          <mat-icon class="!text-[11px] !h-3 !w-3">error_outline</mat-icon>
+                                          Duplicate / Flagged
+                                        </span>
+                                      } @else if (entry.hasWarnings) {
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-amber-500/95 px-2 py-0.5 text-[10px] font-semibold text-slate-950 shadow-sm">
+                                          <mat-icon class="!text-[11px] !h-3 !w-3">warning_amber</mat-icon>
+                                          Flagged ({{ entry.flags.length }})
+                                        </span>
+                                      } @else {
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+                                          Clean
                                         </span>
                                       }
-                                      <span class="font-mono text-[10px] text-[var(--dn-text-muted)]">
-                                        {{ entry.width }}×{{ entry.height }}
-                                      </span>
-                                      <span class="font-mono text-[10px] text-[var(--dn-text-muted)]">
-                                        Sharpness {{ entry.blurScore }} · Luma {{ entry.brightness }}
-                                      </span>
-                                      @if (!entry.hasWarnings) {
-                                        <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                          Clean · Ready
+                                    </div>
+                                  </div>
+
+                                  <div class="flex flex-1 flex-col gap-1.5 p-2.5">
+                                    <div class="min-w-0">
+                                      <p class="truncate text-xs font-semibold text-[var(--dn-text)]" [title]="entry.file.name">
+                                        {{ entry.file.name }}
+                                      </p>
+                                      <p class="mt-0.5 font-mono text-[10px] text-[var(--dn-text-muted)] truncate">
+                                        {{ entry.width }}×{{ entry.height }} · Blur {{ entry.blurScore }}
+                                      </p>
+                                      @if (relativeFolderPath(entry.file); as relPath) {
+                                        <span class="mt-1 inline-block max-w-full truncate rounded bg-slate-500/10 px-1.5 py-0.5 font-mono text-[10px] text-[var(--dn-text-muted)]" [title]="relPath">
+                                          {{ relPath }}
                                         </span>
                                       }
                                     </div>
 
                                     @if (entry.flags.length > 0) {
-                                      <div class="flex flex-wrap gap-1.5">
-                                        @for (flag of entry.flags; track flag.code) {
+                                      <div class="flex flex-wrap gap-1">
+                                        @for (flag of entry.flags.slice(0, 2); track flag.code) {
                                           <span
-                                            class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                            class="inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
                                             [class.bg-rose-500/15]="flag.severity === 'error'"
                                             [class.text-rose-700]="flag.severity === 'error'"
                                             [class.dark:text-rose-300]="flag.severity === 'error'"
                                             [class.bg-amber-500/15]="flag.severity !== 'error'"
                                             [class.text-amber-800]="flag.severity !== 'error'"
                                             [class.dark:text-amber-300]="flag.severity !== 'error'"
+                                            [title]="flag.message"
                                           >
-                                            <mat-icon class="!text-[12px] !h-3 !w-3">
-                                              {{ flag.severity === 'error' ? 'error_outline' : 'warning_amber' }}
-                                            </mat-icon>
-                                            {{ flag.message }}
+                                            <span class="truncate">{{ flag.message }}</span>
                                           </span>
                                         }
                                       </div>
                                     }
 
                                     @if (entry.matches.length > 0) {
-                                      <div class="flex flex-wrap items-center gap-2 pt-1">
-                                        <span class="text-[10px] font-medium text-[var(--dn-text-muted)]">Matched in project:</span>
-                                        @for (match of entry.matches.slice(0, 2); track match.id) {
-                                          <span class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] px-1.5 py-1 text-[10px]">
-                                            <img
-                                              [src]="api.resolveAssetUrl(match.file_url)"
-                                              [alt]="match.file_name"
-                                              class="h-6 w-8 rounded object-cover bg-slate-950"
-                                            />
-                                            <span class="max-w-[110px] truncate">{{ match.file_name }}</span>
-                                            <span class="font-mono font-semibold">{{ match.similarity_percent }}%</span>
-                                          </span>
-                                        }
-                                      </div>
+                                      <button
+                                        type="button"
+                                        (click)="previewStagedEntry.set(entry)"
+                                        class="mt-auto flex items-center gap-1.5 rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-1 text-left text-[10px] hover:border-amber-500/50"
+                                        title="Compare duplicate match"
+                                      >
+                                        <img
+                                          [src]="api.resolveAssetUrl(entry.matches[0].file_url)"
+                                          [alt]="entry.matches[0].file_name"
+                                          class="h-5 w-6 shrink-0 rounded object-cover bg-slate-950"
+                                        />
+                                        <span class="min-w-0 flex-1 truncate text-[var(--dn-text)]">
+                                          {{ entry.matches[0].similarity_percent }}% match · {{ entry.matches[0].file_name }}
+                                        </span>
+                                      </button>
                                     }
                                   </div>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  (click)="removeScannedUpload(entry.uid)"
-                                  class="dn-btn dn-btn-ghost !px-2.5 !py-1 !text-xs text-rose-600 dark:text-rose-400 shrink-0"
-                                  title="Drop this image from upload queue"
-                                >
-                                  <mat-icon class="!text-[15px] !h-4 !w-4">delete_outline</mat-icon>
-                                  Drop
-                                </button>
-                              </div>
-                            }
+                                </article>
+                              }
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -1546,6 +1568,7 @@ interface ProjectSectionLink {
                   </aside>
                 </div>
               </section>
+              }
             }
 
             @case ('access') {
@@ -1592,7 +1615,7 @@ interface ProjectSectionLink {
                   </div>
 
                   <div class="dn-card-body">
-                    <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-4">
                         <p class="dn-caption">Total members</p>
                         <p class="dn-data-value mt-1 text-xl font-bold">{{ p.members?.length ?? 0 }}</p>
@@ -1605,7 +1628,52 @@ interface ProjectSectionLink {
                         <p class="dn-caption">Active collaborators</p>
                         <p class="dn-data-value mt-1 text-xl font-bold">{{ approvedMemberCount() }}</p>
                       </div>
+                      <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-4">
+                        <p class="dn-caption">Upload blocked</p>
+                        <p class="dn-data-value mt-1 text-xl font-bold text-amber-600 dark:text-amber-300">{{ uploadBlockedCount() }}</p>
+                      </div>
                     </div>
+
+                    @if (collaboratorCount() > 0) {
+                      <div class="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p class="text-xs font-semibold text-[var(--dn-text)]">Collaborator data upload control</p>
+                          <p class="dn-caption mt-0.5">
+                            @if (allCollaboratorsUploadBlocked()) {
+                              All {{ collaboratorCount() }} collaborators are currently blocked from uploading images to this project.
+                            } @else if (uploadBlockedCount() > 0) {
+                              {{ uploadBlockedCount() }} of {{ collaboratorCount() }} collaborators have data upload blocked.
+                            } @else {
+                              All {{ collaboratorCount() }} collaborators can upload images for Data Review.
+                            }
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                          @if (!allCollaboratorsUploadBlocked()) {
+                            <button
+                              type="button"
+                              (click)="setAllCollaboratorsUpload(false)"
+                              [disabled]="togglingAllUpload()"
+                              class="dn-btn dn-btn-danger !px-3 !py-1.5 !text-xs"
+                            >
+                              <mat-icon class="!text-[15px] !h-3.5 !w-3.5">block</mat-icon>
+                              {{ togglingAllUpload() ? 'Updating...' : 'Block all collaborator uploads' }}
+                            </button>
+                          }
+                          @if (uploadBlockedCount() > 0) {
+                            <button
+                              type="button"
+                              (click)="setAllCollaboratorsUpload(true)"
+                              [disabled]="togglingAllUpload()"
+                              class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs !bg-emerald-600 hover:!bg-emerald-500 !shadow-none"
+                            >
+                              <mat-icon class="!text-[15px] !h-3.5 !w-3.5">cloud_upload</mat-icon>
+                              {{ togglingAllUpload() ? 'Updating...' : 'Allow all collaborator uploads' }}
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
 
                     <!-- Mobile stacked collaborator access cards -->
                     <div class="space-y-2.5 md:hidden">
@@ -1623,8 +1691,14 @@ interface ProjectSectionLink {
                           </div>
 
                           <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dn-border)] pt-2.5">
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                               <span class="dn-chip !text-[10px] capitalize">{{ m.role }}</span>
+                              @if (m.role !== 'admin') {
+                                <dn-status-badge
+                                  [label]="m.can_upload ? 'Upload allowed' : 'Upload blocked'"
+                                  [tone]="m.can_upload ? 'success' : 'danger'"
+                                />
+                              }
                               @if (m.status === 'approved' && m.role !== 'admin' && m.access_code) {
                                 <button
                                   type="button"
@@ -1658,14 +1732,27 @@ interface ProjectSectionLink {
                                 </button>
                               </div>
                             } @else if (m.user_id !== p.owner_id) {
-                              <button
-                                type="button"
-                                (click)="removeMember(m.id)"
-                                [disabled]="reviewingMemberId() === m.id"
-                                class="dn-btn dn-btn-danger !px-2.5 !py-1 !text-xs"
-                              >
-                                Remove
-                              </button>
+                              <div class="flex flex-wrap gap-1.5">
+                                @if (m.role !== 'admin') {
+                                  <button
+                                    type="button"
+                                    (click)="toggleMemberUploadPermission(m)"
+                                    [disabled]="updatingUploadPermId() === m.id"
+                                    class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-xs"
+                                  >
+                                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">{{ m.can_upload ? 'block' : 'cloud_upload' }}</mat-icon>
+                                    {{ m.can_upload ? 'Block upload' : 'Allow upload' }}
+                                  </button>
+                                }
+                                <button
+                                  type="button"
+                                  (click)="removeMember(m.id)"
+                                  [disabled]="reviewingMemberId() === m.id"
+                                  class="dn-btn dn-btn-danger !px-2.5 !py-1 !text-xs"
+                                >
+                                  Remove
+                                </button>
+                              </div>
                             } @else {
                               <span class="dn-muted text-xs">Project owner</span>
                             }
@@ -1683,6 +1770,7 @@ interface ProjectSectionLink {
                             <th class="dn-th">User</th>
                             <th class="dn-th">Role</th>
                             <th class="dn-th">Status</th>
+                            <th class="dn-th">Data Upload</th>
                             <th class="dn-th">Access Code</th>
                             <th class="dn-th text-right">Actions</th>
                           </tr>
@@ -1700,6 +1788,16 @@ interface ProjectSectionLink {
                                   [label]="memberStatusLabel(m.status)"
                                   [tone]="m.status === 'approved' ? 'success' : m.status === 'pending' ? 'warning' : 'danger'"
                                 />
+                              </td>
+                              <td class="dn-td">
+                                @if (m.role === 'admin') {
+                                  <span class="dn-muted text-xs">Always allowed</span>
+                                } @else {
+                                  <dn-status-badge
+                                    [label]="m.can_upload ? 'Allowed' : 'Blocked'"
+                                    [tone]="m.can_upload ? 'success' : 'danger'"
+                                  />
+                                }
                               </td>
                               <td class="dn-td">
                                 @if (m.status === 'approved' && m.role !== 'admin' && m.access_code) {
@@ -1737,14 +1835,27 @@ interface ProjectSectionLink {
                                     </button>
                                   </div>
                                 } @else if (m.user_id !== p.owner_id) {
-                                  <button
-                                    type="button"
-                                    (click)="removeMember(m.id)"
-                                    [disabled]="reviewingMemberId() === m.id"
-                                    class="dn-btn dn-btn-danger !px-2.5 !py-1.5 !text-xs"
-                                  >
-                                    Remove
-                                  </button>
+                                  <div class="inline-flex items-center justify-end gap-2">
+                                    @if (m.role !== 'admin') {
+                                      <button
+                                        type="button"
+                                        (click)="toggleMemberUploadPermission(m)"
+                                        [disabled]="updatingUploadPermId() === m.id"
+                                        class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
+                                      >
+                                        <mat-icon class="!text-[15px] !h-3.5 !w-3.5">{{ m.can_upload ? 'block' : 'cloud_upload' }}</mat-icon>
+                                        {{ m.can_upload ? 'Block upload' : 'Allow upload' }}
+                                      </button>
+                                    }
+                                    <button
+                                      type="button"
+                                      (click)="removeMember(m.id)"
+                                      [disabled]="reviewingMemberId() === m.id"
+                                      class="dn-btn dn-btn-danger !px-2.5 !py-1.5 !text-xs"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
                                 } @else {
                                   <span class="dn-muted text-xs">Project owner</span>
                                 }
@@ -1752,7 +1863,7 @@ interface ProjectSectionLink {
                             </tr>
                           } @empty {
                             <tr>
-                              <td class="dn-td py-8 text-center dn-muted" colspan="5">No collaborators or access requests yet.</td>
+                              <td class="dn-td py-8 text-center dn-muted" colspan="6">No collaborators or access requests yet.</td>
                             </tr>
                           }
                         </tbody>
@@ -2046,9 +2157,11 @@ interface ProjectSectionLink {
                       icon="image"
                       title="No data items in this view"
                       [description]="statusFilter() === 'all'
-                        ? 'Upload images in the Add Data section to start the project pipeline.'
+                        ? (canUploadToProject()
+                          ? 'Upload images in the Add Data section to start the project pipeline.'
+                          : 'No data items yet. Image upload is currently blocked for collaborators on this project.')
                         : 'No items match the selected pipeline stage. Try another filter.'"
-                      [actionLabel]="statusFilter() === 'all' ? 'Add project data' : ''"
+                      [actionLabel]="statusFilter() === 'all' && canUploadToProject() ? 'Add project data' : ''"
                       (actionClick)="setSection('upload')"
                     />
                   } @else if (filteredDataItems().length > 0) {
@@ -2501,17 +2614,78 @@ interface ProjectSectionLink {
         (closed)="previewStagedEntry.set(null)"
       >
         @if (previewStagedEntry(); as entry) {
-          <div class="space-y-3">
+          <div class="space-y-4">
             <div class="overflow-hidden rounded-xl border border-[var(--dn-border)] bg-slate-950 flex items-center justify-center">
               <img
                 [src]="entry.previewUrl"
                 [alt]="entry.file.name"
-                class="max-h-[70vh] w-auto object-contain"
+                class="max-h-[58vh] w-auto object-contain"
               />
             </div>
+
             @if (relativeFolderPath(entry.file); as relPath) {
               <p class="font-mono text-xs text-[var(--dn-text-muted)]">Folder path: {{ relPath }}</p>
             }
+
+            @if (entry.flags.length > 0) {
+              <div class="flex flex-wrap gap-2">
+                @for (flag of entry.flags; track flag.code) {
+                  <span
+                    class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold"
+                    [class.bg-rose-500/15]="flag.severity === 'error'"
+                    [class.text-rose-700]="flag.severity === 'error'"
+                    [class.dark:text-rose-300]="flag.severity === 'error'"
+                    [class.bg-amber-500/15]="flag.severity !== 'error'"
+                    [class.text-amber-800]="flag.severity !== 'error'"
+                    [class.dark:text-amber-300]="flag.severity !== 'error'"
+                  >
+                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">
+                      {{ flag.severity === 'error' ? 'error_outline' : 'warning_amber' }}
+                    </mat-icon>
+                    {{ flag.message }}
+                  </span>
+                }
+              </div>
+            }
+
+            @if (entry.matches.length > 0) {
+              <div class="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                <p class="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                  Duplicate / Similarity Matches in Project ({{ entry.matches.length }})
+                </p>
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  @for (match of entry.matches; track match.id) {
+                    <div class="flex items-center gap-2.5 rounded-lg border border-[var(--dn-border)] bg-[var(--dn-surface)] p-2 text-xs">
+                      <img
+                        [src]="api.resolveAssetUrl(match.file_url)"
+                        [alt]="match.file_name"
+                        class="h-12 w-16 shrink-0 rounded object-cover bg-slate-950"
+                      />
+                      <div class="min-w-0 flex-1">
+                        <p class="truncate font-semibold text-[var(--dn-text)]">{{ match.file_name }}</p>
+                        <p class="text-[11px] text-[var(--dn-text-muted)]">
+                          {{ match.match_type === 'exact' ? '100% Exact Duplicate' : match.similarity_percent + '% Perceptual Match' }} · {{ formatStatus(match.status) }}
+                        </p>
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dn-border)] pt-3">
+              <button
+                type="button"
+                (click)="removeScannedUpload(entry.uid); previewStagedEntry.set(null)"
+                class="dn-btn dn-btn-danger !px-3 !py-1.5 !text-xs"
+              >
+                <mat-icon class="!text-[15px] !h-4 !w-4">delete_outline</mat-icon>
+                Delete from queue
+              </button>
+              <button type="button" (click)="previewStagedEntry.set(null)" class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs">
+                Close
+              </button>
+            </div>
           </div>
         }
       </dn-modal>
@@ -2615,6 +2789,8 @@ export class ProjectDetailComponent implements OnInit {
   protected readonly classModalError = signal('');
   protected readonly grantingAccess = signal(false);
   protected readonly reviewingMemberId = signal<string | null>(null);
+  protected readonly updatingUploadPermId = signal<string | null>(null);
+  protected readonly togglingAllUpload = signal(false);
   protected readonly deletingItemId = signal<string | null>(null);
   protected readonly timelineItemId = signal<string | null>(null);
   protected readonly deleteProjectModalOpen = signal(false);
@@ -2675,12 +2851,31 @@ export class ProjectDetailComponent implements OnInit {
   ];
 
   protected readonly isProjectAdmin = computed(() => this.auth.isAdmin());
+  protected readonly canUploadToProject = computed(() => {
+    const p = this.project();
+    return this.isProjectAdmin() || p?.my_can_upload !== false;
+  });
+  protected readonly collaboratorCount = computed(
+    () => this.project()?.members?.filter((m) => m.role !== 'admin').length ?? 0,
+  );
+  protected readonly uploadBlockedCount = computed(
+    () => this.project()?.members?.filter((m) => m.role !== 'admin' && !m.can_upload).length ?? 0,
+  );
+  protected readonly allCollaboratorsUploadBlocked = computed(
+    () => this.collaboratorCount() > 0 && this.uploadBlockedCount() === this.collaboratorCount(),
+  );
 
   protected readonly sectionLinks = computed<ProjectSectionLink[]>(() => {
+    const uploadBlocked = !this.canUploadToProject();
     const links: ProjectSectionLink[] = [
       { key: 'overview', label: 'Overview', icon: 'space_dashboard', hint: 'Project summary and quick actions' },
       { key: 'taxonomy', label: 'Label classes', icon: 'palette', hint: 'Define class names and distinct colors' },
-      { key: 'upload', label: 'Add data', icon: 'cloud_upload', hint: 'Upload images for data review' },
+      {
+        key: 'upload',
+        label: 'Add data',
+        icon: uploadBlocked ? 'block' : 'cloud_upload',
+        hint: uploadBlocked ? 'Data upload blocked by administrator' : 'Upload images for data review',
+      },
       { key: 'assignments', label: 'Assignments', icon: 'assignment_ind', hint: 'Assign approved image batches to collaborators' },
       { key: 'access', label: 'Access', icon: 'group', hint: 'Manage collaborators and requests' },
       { key: 'data', label: 'Project data', icon: 'perm_media', hint: 'Track images across the pipeline' },
@@ -3251,6 +3446,75 @@ export class ProjectDetailComponent implements OnInit {
     });
   }
 
+  protected toggleMemberUploadPermission(member: ProjectMember): void {
+    const p = this.project();
+    if (!p || member.role === 'admin') return;
+    const nextCanUpload = !member.can_upload;
+    this.updatingUploadPermId.set(member.id);
+    this.clearBanner();
+    this.projectsService.setMemberUploadPermission(p.id, member.id, nextCanUpload).subscribe({
+      next: (updated) => {
+        this.updatingUploadPermId.set(null);
+        this.project.update((cur) =>
+          cur
+            ? {
+                ...cur,
+                members: (cur.members ?? []).map((m) => (m.id === updated.id ? { ...m, can_upload: updated.can_upload } : m)),
+              }
+            : cur,
+        );
+        const msg = updated.can_upload
+          ? `Data upload allowed for ${member.full_name}.`
+          : `Data upload blocked for ${member.full_name}.`;
+        this.setBanner(msg, updated.can_upload ? 'success' : 'info');
+        this.toast.success(msg);
+      },
+      error: (err) => {
+        this.updatingUploadPermId.set(null);
+        this.setBanner(err?.error?.message || 'Could not update collaborator upload permission.', 'danger');
+        this.toast.error('Could not update upload permission.');
+      },
+    });
+  }
+
+  protected setAllCollaboratorsUpload(canUpload: boolean): void {
+    const p = this.project();
+    if (!p) return;
+    const runUpdate = (): void => {
+      this.togglingAllUpload.set(true);
+      this.clearBanner();
+      this.projectsService.setAllCollaboratorsUpload(p.id, canUpload).subscribe({
+        next: (updatedProject) => {
+          this.togglingAllUpload.set(false);
+          this.project.set(updatedProject);
+          const msg = canUpload
+            ? 'Data upload allowed for all project collaborators.'
+            : 'Data upload blocked for all project collaborators.';
+          this.setBanner(msg, canUpload ? 'success' : 'info');
+          this.toast.success(msg);
+        },
+        error: (err) => {
+          this.togglingAllUpload.set(false);
+          this.setBanner(err?.error?.message || 'Could not update collaborator upload permissions.', 'danger');
+          this.toast.error('Could not update collaborator upload permissions.');
+        },
+      });
+    };
+
+    if (!canUpload) {
+      this.confirmDialog.confirm(
+        {
+          title: 'Block collaborator data uploads?',
+          message: `Prevent all collaborators in "${p.name}" from uploading new images? They will still be able to annotate assigned work.`,
+          confirmLabel: 'Block all uploads',
+        },
+        runUpdate,
+      );
+      return;
+    }
+    runUpdate();
+  }
+
   protected reviewMember(memberId: string, status: 'approved' | 'rejected'): void {
     const p = this.project();
     if (!p) return;
@@ -3800,60 +4064,82 @@ export class ProjectDetailComponent implements OnInit {
     const itemIds = targets.map((r) => r.uploadedItem!.id);
     if (itemIds.length === 0) return;
 
-    this.submittingReview.set(true);
-    this.contributionsService.submitForDataReview(itemIds).subscribe({
-      next: (res) => {
-        const updatedById = new Map(res.items.map((it) => [it.id, it]));
-        const targetUidSet = new Set(targets.map((t) => t.uid));
-        this.s3UploadRecords.update((list) =>
-          list.map((r) =>
-            targetUidSet.has(r.uid)
-              ? {
-                  ...r,
-                  status: 'submitted',
-                  uploadedItem: updatedById.get(r.uploadedItem?.id || '') ?? r.uploadedItem,
-                }
-              : r,
-          ),
-        );
-        this.selectedS3ReviewUids.update((prev) => {
-          const next = new Set(prev);
-          for (const u of targetUidSet) next.delete(u);
-          return next;
+    this.confirmDialog.confirm(
+      {
+        title: 'Submit to Data Review?',
+        message: `Are you sure you want to submit ${itemIds.length} selected image(s) to Admin Data Review?`,
+        confirmLabel: `Submit ${itemIds.length} image(s)`,
+        cancelLabel: 'Cancel',
+        tone: 'primary',
+      },
+      () => {
+        this.submittingReview.set(true);
+        this.contributionsService.submitForDataReview(itemIds).subscribe({
+          next: (res) => {
+            const updatedById = new Map(res.items.map((it) => [it.id, it]));
+            const targetUidSet = new Set(targets.map((t) => t.uid));
+            this.s3UploadRecords.update((list) =>
+              list.map((r) =>
+                targetUidSet.has(r.uid)
+                  ? {
+                      ...r,
+                      status: 'submitted',
+                      uploadedItem: updatedById.get(r.uploadedItem?.id || '') ?? r.uploadedItem,
+                    }
+                  : r,
+              ),
+            );
+            this.selectedS3ReviewUids.update((prev) => {
+              const next = new Set(prev);
+              for (const u of targetUidSet) next.delete(u);
+              return next;
+            });
+            this.dataItems.update((prev) =>
+              prev.map((item) => updatedById.get(item.id) ?? item),
+            );
+            this.submittingReview.set(false);
+            this.setBanner(`${res.processed_count} image(s) submitted to Data Review.`, 'success');
+            this.toast.success(`${res.processed_count} image(s) moved to Data Review.`);
+          },
+          error: (err) => {
+            this.submittingReview.set(false);
+            const message = err?.error?.message || 'Could not submit images for Data Review.';
+            this.setBanner(message, 'danger');
+            this.toast.error('Submit for review failed.');
+          },
         });
-        this.dataItems.update((prev) =>
-          prev.map((item) => updatedById.get(item.id) ?? item),
-        );
-        this.submittingReview.set(false);
-        this.setBanner(`${res.processed_count} image(s) submitted to Data Review.`, 'success');
-        this.toast.success(`${res.processed_count} image(s) moved to Data Review.`);
       },
-      error: (err) => {
-        this.submittingReview.set(false);
-        const message = err?.error?.message || 'Could not submit images for Data Review.';
-        this.setBanner(message, 'danger');
-        this.toast.error('Submit for review failed.');
-      },
-    });
+    );
   }
 
   protected submitSingleItemForReview(item: DataItem): void {
     if (this.submittingReview()) return;
-    this.submittingReview.set(true);
-    this.contributionsService.submitForDataReview([item.id]).subscribe({
-      next: (res) => {
-        const updated = res.items[0];
-        if (updated) {
-          this.dataItems.update((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
-        }
-        this.submittingReview.set(false);
-        this.toast.success(`"${item.file_name}" sent to Data Review.`);
+    this.confirmDialog.confirm(
+      {
+        title: 'Submit image to Data Review?',
+        message: `Are you sure you want to submit "${item.file_name}" to Admin Data Review?`,
+        confirmLabel: 'Submit to Data Review',
+        cancelLabel: 'Cancel',
+        tone: 'primary',
       },
-      error: (err) => {
-        this.submittingReview.set(false);
-        this.toast.error(err?.error?.message || 'Could not submit item for review.');
+      () => {
+        this.submittingReview.set(true);
+        this.contributionsService.submitForDataReview([item.id]).subscribe({
+          next: (res) => {
+            const updated = res.items[0];
+            if (updated) {
+              this.dataItems.update((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+            }
+            this.submittingReview.set(false);
+            this.toast.success(`"${item.file_name}" sent to Data Review.`);
+          },
+          error: (err) => {
+            this.submittingReview.set(false);
+            this.toast.error(err?.error?.message || 'Could not submit item for review.');
+          },
+        });
       },
-    });
+    );
   }
 
   protected canAnnotate(item: DataItem): boolean {
