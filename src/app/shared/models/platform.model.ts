@@ -7,6 +7,7 @@ export type AnnotationMode =
   | 'keypoint_detection';
 
 export type DataItemStatus =
+  | 'uploaded'
   | 'pending_data_review'
   | 'rejected'
   | 'unannotated'
@@ -28,6 +29,11 @@ export interface UserSummary {
 export interface ProjectReferenceImage {
   id: string;
   file_name: string;
+  original_file_name?: string;
+  canonical_stem?: string;
+  s3_key?: string;
+  label_txt_key?: string;
+  label_json_key?: string;
   file_url: string;
   caption?: string;
   example_type: 'reference' | 'good' | 'avoid';
@@ -155,6 +161,11 @@ export interface QualityFlag {
 export interface DuplicateEvidence {
   id: string;
   file_name: string;
+  original_file_name?: string;
+  canonical_stem?: string;
+  s3_key?: string;
+  label_txt_key?: string;
+  label_json_key?: string;
   file_url: string;
   uploaded_by_name?: string;
   status: string;
@@ -177,6 +188,11 @@ export interface QualityReport {
 export interface DataItemFingerprint {
   id: string;
   file_name: string;
+  original_file_name?: string;
+  canonical_stem?: string;
+  s3_key?: string;
+  label_txt_key?: string;
+  label_json_key?: string;
   file_url: string;
   uploaded_by_name?: string;
   status: string;
@@ -199,6 +215,11 @@ export interface ClientUploadMeta {
 export interface BatchSampleItem {
   id: string;
   file_name: string;
+  original_file_name?: string;
+  canonical_stem?: string;
+  s3_key?: string;
+  label_txt_key?: string;
+  label_json_key?: string;
   file_url: string;
 }
 
@@ -259,6 +280,11 @@ export interface DataItem {
   uploaded_by_name: string;
   uploaded_by_email?: string;
   file_name: string;
+  original_file_name?: string;
+  canonical_stem?: string;
+  s3_key?: string;
+  label_txt_key?: string;
+  label_json_key?: string;
   file_url: string;
   mime_type: string;
   file_size: number;
@@ -476,4 +502,10 @@ export interface MyActivity {
   stats: MyActivityStats;
   items: DataItem[];
   events: MyActivityEvent[];
+}
+
+export interface BulkActionResult {
+  processed_count: number;
+  action: string;
+  items: DataItem[];
 }

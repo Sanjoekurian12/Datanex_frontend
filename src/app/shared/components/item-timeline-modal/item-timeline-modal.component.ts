@@ -125,8 +125,9 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
                 <div class="grid grid-cols-1 gap-2">
                   <select [(ngModel)]="overrideTarget" class="dn-select !py-1.5 !text-xs">
                     <option value="unannotated">Move to Unannotated Queue</option>
+                    <option value="changes_requested">Send for Rework (Changes Requested)</option>
                     <option value="pending_data_review">Move to Data Review</option>
-                    <option value="rejected">Mark as Rejected</option>
+                    <option value="rejected">Mark as Rejected (Locked)</option>
                   </select>
                   <input
                     type="text"
@@ -234,7 +235,7 @@ export class ItemTimelineModalComponent {
   protected readonly error = signal('');
   protected readonly timeline = signal<DataItemTimeline | null>(null);
 
-  protected overrideTarget: 'pending_data_review' | 'unannotated' | 'rejected' = 'unannotated';
+  protected overrideTarget: 'pending_data_review' | 'unannotated' | 'changes_requested' | 'rejected' = 'unannotated';
   protected overrideNote = '';
 
   constructor() {
@@ -323,6 +324,9 @@ export class ItemTimelineModalComponent {
     let currentIdx = 0;
     let isRejected = false;
     switch (status) {
+      case 'uploaded':
+        currentIdx = 0;
+        break;
       case 'pending_data_review':
         currentIdx = 1;
         break;
@@ -389,6 +393,7 @@ export class ItemTimelineModalComponent {
       case 'annotation_approved':
         return 'bg-emerald-500';
       case 'data_rejected':
+      case 'annotation_rejected':
       case 'annotation_changes_requested':
         return 'bg-rose-500';
       case 'annotation_submitted':
@@ -412,6 +417,7 @@ export class ItemTimelineModalComponent {
       case 'rejected':
       case 'changes_requested':
         return 'danger';
+      case 'uploaded':
       case 'unannotated':
       case 'in_annotation':
         return 'info';

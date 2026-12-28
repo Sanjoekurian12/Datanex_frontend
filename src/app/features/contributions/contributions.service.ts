@@ -3,6 +3,7 @@ import { Observable, map } from 'rxjs';
 import { ApiClientService } from '../../core/services/api-client.service';
 import {
   AnnotationBatch,
+  BulkActionResult,
   ClientUploadMeta,
   DataItem,
   DataItemFingerprint,
@@ -21,7 +22,12 @@ export class ContributionsService {
       .pipe(map((res) => res.data ?? []));
   }
 
-  uploadData(projectId: string, files: File[], uploadMetadata?: ClientUploadMeta[]): Observable<DataItem[]> {
+  uploadData(
+    projectId: string,
+    files: File[],
+    uploadMetadata?: ClientUploadMeta[],
+    deferReview = false,
+  ): Observable<DataItem[]> {
     const formData = new FormData();
     for (const file of files) {
       formData.append('files', file, file.name);
@@ -29,7 +35,16 @@ export class ContributionsService {
     if (uploadMetadata && uploadMetadata.length > 0) {
       formData.append('upload_metadata', JSON.stringify(uploadMetadata));
     }
+    if (deferReview) {
+      formData.append('defer_review', 'true');
+    }
     return this.api.post<DataItem[]>(`/projects/${projectId}/data`, formData).pipe(map((res) => res.data ?? []));
+  }
+
+  submitForDataReview(itemIds: string[]): Observable<BulkActionResult> {
+    return this.api
+      .post<BulkActionResult>('/contributions/submit-review', { item_ids: itemIds })
+      .pipe(map((res) => res.data!));
   }
 
   listProjectData(projectId: string, status?: string): Observable<DataItem[]> {
@@ -72,9 +87,19 @@ export class ContributionsService {
       .pipe(map((res) => res.data!));
   }
 
+  bulkReviewDataItems(itemIds: string[], action: 'approve' | 'reject', note?: string): Observable<BulkActionResult> {
+    return this.api
+      .post<BulkActionResult>('/contributions/bulk-review', {
+        item_ids: itemIds,
+        action,
+        note: note ?? '',
+      })
+      .pipe(map((res) => res.data!));
+  }
+
   overrideStatus(
     itemId: string,
-    status: 'pending_data_review' | 'unannotated' | 'rejected',
+    status: 'pending_data_review' | 'unannotated' | 'changes_requested' | 'rejected',
     note?: string,
   ): Observable<DataItem> {
     return this.api
@@ -82,8 +107,28 @@ export class ContributionsService {
       .pipe(map((res) => res.data!));
   }
 
+  bulkOverrideStatus(
+    itemIds: string[],
+    status: 'pending_data_review' | 'unannotated' | 'changes_requested' | 'rejected',
+    note?: string,
+  ): Observable<BulkActionResult> {
+    return this.api
+      .post<BulkActionResult>('/contributions/bulk-status', {
+        item_ids: itemIds,
+        status,
+        note: note ?? '',
+      })
+      .pipe(map((res) => res.data!));
+  }
+
   deleteDataItem(itemId: string): Observable<void> {
     return this.api.delete<void>(`/contributions/${itemId}`).pipe(map(() => undefined));
+  }
+
+  bulkDeleteDataItems(itemIds: string[]): Observable<{ deleted_count: number }> {
+    return this.api
+      .post<{ deleted_count: number }>('/contributions/bulk-delete', { item_ids: itemIds })
+      .pipe(map((res) => res.data ?? { deleted_count: itemIds.length }));
   }
 
   getProjectAssignments(projectId: string): Observable<ProjectAssignmentOverview> {
@@ -94,7 +139,7 @@ export class ContributionsService {
 
   assignBatch(
     projectId: string,
-    payload: { assignee_id: string; count: number; notes?: string },
+    payload: { assignee_id: string; count: number; notes?: string; item_ids?: string[] },
   ): Observable<AnnotationBatch> {
     return this.api
       .post<AnnotationBatch>(`/projects/${projectId}/assignments`, payload)

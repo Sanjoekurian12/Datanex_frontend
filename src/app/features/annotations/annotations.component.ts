@@ -18,6 +18,7 @@ import { AnnotationBatch, DataItem, Project } from '../../shared/models/platform
 import { RelativeTimePipe } from '../../shared/pipes/relative-time.pipe';
 import { ContributionsService } from '../contributions/contributions.service';
 import { ProjectsService } from '../projects/projects.service';
+import { AnnotationsService } from './annotations.service';
 
 @Component({
   selector: 'dn-annotations-queue',
@@ -282,98 +283,207 @@ import { ProjectsService } from '../projects/projects.service';
               />
             }
           } @else {
-          <div class="grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-            @for (item of filteredItems(); track item.id) {
-              <article class="dn-card dn-card-interactive overflow-hidden flex flex-col">
-                <div class="group relative h-28 sm:h-32 w-full overflow-hidden bg-slate-950">
-                  <button
-                    type="button"
-                    (click)="previewItem.set(item)"
-                    class="block h-full w-full text-left focus:outline-none"
-                    title="Click to preview full-size image"
-                  >
-                    <img
-                      [src]="api.resolveAssetUrl(item.file_url)"
-                      [alt]="item.file_name"
-                      class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      loading="lazy"
-                    />
-                    <div class="pointer-events-none absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/35 transition-colors flex items-center justify-center">
-                      <span class="opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-1 text-[11px] font-medium text-white border border-white/15">
-                        <mat-icon class="!text-[14px] !h-3.5 !w-3.5">zoom_in</mat-icon>
-                        Preview
-                      </span>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    (click)="timelineItemId.set(item.id)"
-                    class="hidden sm:inline-flex absolute left-2 top-2 z-10 items-center gap-1 rounded-full bg-slate-900/85 hover:bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-white border border-white/15 shadow-sm transition-colors"
-                    title="View timeline up to current stage"
-                    aria-label="View lifecycle timeline"
-                  >
-                    <mat-icon class="!text-[13px] !h-3.5 !w-3.5">history</mat-icon>
-                    Timeline
-                  </button>
-                  <div class="pointer-events-none absolute right-2 top-2">
-                    <dn-status-badge
-                      [label]="compactStatus(item.status)"
-                      [tone]="item.status === 'changes_requested' ? 'danger' : 'info'"
-                    />
-                  </div>
-                </div>
-
-                <div class="p-3 flex flex-1 flex-col gap-2">
-                  <div class="min-w-0">
-                    <h3 class="truncate text-xs font-semibold text-[var(--dn-text)]" [title]="item.file_name">
-                      {{ item.file_name }}
-                    </h3>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {{ item.width }}×{{ item.height }} · {{ item.uploaded_by_name }}
-                    </p>
-                    @if (item.assignment_batch_title) {
-                      <span class="dn-code !text-[10px] inline-block w-fit">{{ item.assignment_batch_title }}</span>
-                    }
-                    @if (item.annotation_review_note) {
-                      <p class="mt-1 truncate text-[11px] text-rose-600 dark:text-rose-400" [title]="item.annotation_review_note">
-                        Note: {{ item.annotation_review_note }}
-                      </p>
-                    }
-                  </div>
-
-                  <div class="mt-auto flex items-center gap-1.5 pt-1">
-                    <a
-                      [routerLink]="['/annotations', item.id]"
-                      class="dn-btn dn-btn-primary flex-1 !px-2.5 !py-1.5 !text-xs"
-                    >
-                      <mat-icon class="!text-[15px] !h-4 !w-4">draw</mat-icon>
-                      Annotate
-                    </a>
-                    <button
-                      type="button"
-                      (click)="timelineItemId.set(item.id)"
-                      class="dn-btn dn-btn-secondary !px-2 !py-1.5 !text-xs"
-                      title="View lifecycle timeline & attribution"
-                      aria-label="View lifecycle timeline"
-                    >
-                      <mat-icon class="!text-[15px] !h-4 !w-4">history</mat-icon>
-                    </button>
-                    @if (canDeleteItem(item)) {
-                      <button
-                        type="button"
-                        (click)="deleteItem(item)"
-                        [disabled]="deletingId() === item.id"
-                        class="dn-btn dn-btn-danger !px-2 !py-1.5 !text-xs"
-                        title="Delete image"
-                        aria-label="Delete image"
-                      >
-                        <mat-icon class="!text-[15px] !h-4 !w-4">delete_outline</mat-icon>
-                      </button>
-                    }
-                  </div>
-                </div>
-              </article>
+          <div class="space-y-3">
+            @if (bulkFeedback()) {
+              <div
+                class="rounded-xl border px-4 py-3 text-sm"
+                [class.border-emerald-500/30]="bulkFeedbackTone() === 'success'"
+                [class.bg-emerald-500/10]="bulkFeedbackTone() === 'success'"
+                [class.text-emerald-700]="bulkFeedbackTone() === 'success'"
+                [class.dark:text-emerald-300]="bulkFeedbackTone() === 'success'"
+                [class.border-rose-500/30]="bulkFeedbackTone() === 'error'"
+                [class.bg-rose-500/10]="bulkFeedbackTone() === 'error'"
+                [class.text-rose-700]="bulkFeedbackTone() === 'error'"
+                [class.dark:text-rose-300]="bulkFeedbackTone() === 'error'"
+              >
+                {{ bulkFeedback() }}
+              </div>
             }
+
+            <div class="dn-card p-3 sm:px-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--dn-text)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    [checked]="allQueueSelected()"
+                    [indeterminate]="someQueueSelected() && !allQueueSelected()"
+                    (change)="toggleSelectAllQueue()"
+                    [disabled]="bulkSubmitting()"
+                    class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Select all ({{ filteredItems().length }})
+                </label>
+                <span class="dn-chip !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
+                  {{ selectedCount() }} selected
+                </span>
+                @if (draftReadyIds().length > 0) {
+                  <button
+                    type="button"
+                    (click)="selectAnnotatedDrafts()"
+                    [disabled]="bulkSubmitting()"
+                    class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-xs"
+                  >
+                    <mat-icon class="!text-[14px] !h-3.5 !w-3.5">check_box</mat-icon>
+                    Select annotated drafts ({{ draftReadyIds().length }})
+                  </button>
+                }
+                @if (selectedCount() > 0) {
+                  <button
+                    type="button"
+                    (click)="clearSelectedIds()"
+                    [disabled]="bulkSubmitting()"
+                    class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs"
+                  >
+                    Clear
+                  </button>
+                }
+              </div>
+
+              <button
+                type="button"
+                (click)="bulkSubmitSelected()"
+                [disabled]="selectedCount() === 0 || bulkSubmitting()"
+                class="dn-btn dn-btn-primary !px-3.5 !py-1.5 !text-xs"
+              >
+                <mat-icon class="!text-[15px] !h-4 !w-4">send</mat-icon>
+                @if (bulkSubmitting()) {
+                  Submitting {{ selectedCount() }}...
+                } @else {
+                  Submit selected for QA ({{ selectedCount() }})
+                }
+              </button>
+            </div>
+
+            <div class="dn-card overflow-hidden">
+              <div class="dn-table-wrap !border-0 !rounded-none">
+                <table class="dn-table min-w-[780px]">
+                  <thead>
+                    <tr>
+                      <th class="dn-th !w-10">
+                        <input
+                          type="checkbox"
+                          [checked]="allQueueSelected()"
+                          [indeterminate]="someQueueSelected() && !allQueueSelected()"
+                          (change)="toggleSelectAllQueue()"
+                          [disabled]="bulkSubmitting()"
+                          aria-label="Select all queue items"
+                          class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        />
+                      </th>
+                      <th class="dn-th">Image</th>
+                      <th class="dn-th">Stage</th>
+                      <th class="dn-th">Batch</th>
+                      <th class="dn-th">Uploaded By</th>
+                      <th class="dn-th text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--dn-border)]">
+                    @for (item of filteredItems(); track item.id) {
+                      <tr class="dn-tr" [class.bg-indigo-500/5]="isSelected(item.id)">
+                        <td class="dn-td !w-10">
+                          <input
+                            type="checkbox"
+                            [checked]="isSelected(item.id)"
+                            (change)="toggleSelected(item.id)"
+                            [disabled]="bulkSubmitting()"
+                            [aria-label]="'Select ' + item.file_name"
+                            class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                          />
+                        </td>
+                        <td class="dn-td max-w-[300px]">
+                          <div class="flex items-center gap-3 min-w-0">
+                            <button
+                              type="button"
+                              (click)="previewItem.set(item)"
+                              class="group relative h-11 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--dn-border)] bg-slate-950 focus:outline-none"
+                              title="Click to preview full-size image"
+                            >
+                              <img
+                                [src]="api.resolveAssetUrl(item.file_url)"
+                                [alt]="item.file_name"
+                                class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                loading="lazy"
+                              />
+                              <span class="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/0 opacity-0 transition-all group-hover:bg-slate-950/45 group-hover:opacity-100">
+                                <mat-icon class="!text-[16px] !h-4 !w-4 text-white">zoom_in</mat-icon>
+                              </span>
+                            </button>
+                            <div class="min-w-0">
+                              <button
+                                type="button"
+                                (click)="previewItem.set(item)"
+                                class="block max-w-[210px] truncate text-left text-sm font-semibold text-[var(--dn-text)] hover:text-indigo-500"
+                                [title]="item.file_name"
+                              >
+                                {{ item.file_name }}
+                              </button>
+                              <p class="text-[11px] font-mono text-[var(--dn-text-muted)]">
+                                {{ item.width }}×{{ item.height }}
+                              </p>
+                              @if (item.annotation_review_note) {
+                                <p class="mt-0.5 max-w-[220px] truncate text-[11px] text-rose-600 dark:text-rose-400" [title]="item.annotation_review_note">
+                                  Note: {{ item.annotation_review_note }}
+                                </p>
+                              }
+                            </div>
+                          </div>
+                        </td>
+                        <td class="dn-td">
+                          <dn-status-badge
+                            [label]="compactStatus(item.status)"
+                            [tone]="item.status === 'changes_requested' ? 'danger' : 'info'"
+                          />
+                        </td>
+                        <td class="dn-td text-xs">
+                          @if (item.assignment_batch_title) {
+                            <span class="dn-code !text-[10px]">{{ item.assignment_batch_title }}</span>
+                          } @else {
+                            <span class="text-[var(--dn-text-muted)]">—</span>
+                          }
+                        </td>
+                        <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                          <span class="block font-medium text-[var(--dn-text)]">{{ item.uploaded_by_name }}</span>
+                          <span class="text-[11px]">{{ item.created_at | relativeTime }}</span>
+                        </td>
+                        <td class="dn-td text-right">
+                          <div class="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              (click)="timelineItemId.set(item.id)"
+                              class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
+                              title="View lifecycle timeline & attribution"
+                              aria-label="View lifecycle timeline"
+                            >
+                              <mat-icon class="!text-[15px] !h-4 !w-4">history</mat-icon>
+                              Timeline
+                            </button>
+                            <a
+                              [routerLink]="['/annotations', item.id]"
+                              class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                            >
+                              <mat-icon class="!text-[15px] !h-4 !w-4">draw</mat-icon>
+                              Annotate
+                            </a>
+                            @if (canDeleteItem(item)) {
+                              <button
+                                type="button"
+                                (click)="deleteItem(item)"
+                                [disabled]="deletingId() === item.id"
+                                class="dn-btn dn-btn-danger !px-2 !py-1.5 !text-xs"
+                                title="Delete image"
+                                aria-label="Delete image"
+                              >
+                                <mat-icon class="!text-[15px] !h-4 !w-4">delete_outline</mat-icon>
+                              </button>
+                            }
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
           }
         }
@@ -534,6 +644,7 @@ export class AnnotationsComponent implements OnInit {
   protected readonly api = inject(ApiClientService);
   private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly toast = inject(ToastService);
+  private readonly annotationsService = inject(AnnotationsService);
 
   protected readonly loading = signal(true);
   protected readonly itemsLoading = signal(false);
@@ -549,6 +660,10 @@ export class AnnotationsComponent implements OnInit {
   protected readonly deletingId = signal<string | null>(null);
   protected readonly previewItem = signal<DataItem | null>(null);
   protected readonly timelineItemId = signal<string | null>(null);
+  protected readonly selectedIds = signal<Set<string>>(new Set());
+  protected readonly bulkSubmitting = signal(false);
+  protected readonly bulkFeedback = signal('');
+  protected readonly bulkFeedbackTone = signal<'success' | 'error'>('success');
 
   protected readonly pendingBatches = computed(() =>
     this.myBatches().filter((b) => b.status === 'pending_acceptance'),
@@ -568,6 +683,28 @@ export class AnnotationsComponent implements OnInit {
     const bf = this.selectedBatchFilter();
     const list = this.items();
     return bf === 'all' ? list : list.filter((x) => x.assignment_batch_id === bf);
+  });
+
+  protected readonly draftReadyIds = computed(() =>
+    this.filteredItems()
+      .filter((x) => x.status === 'in_annotation' || x.status === 'changes_requested')
+      .map((x) => x.id),
+  );
+
+  protected readonly selectedCount = computed(() => {
+    const selected = this.selectedIds();
+    return this.filteredItems().filter((x) => selected.has(x.id)).length;
+  });
+
+  protected readonly allQueueSelected = computed(() => {
+    const list = this.filteredItems();
+    const selected = this.selectedIds();
+    return list.length > 0 && list.every((x) => selected.has(x.id));
+  });
+
+  protected readonly someQueueSelected = computed(() => {
+    const selected = this.selectedIds();
+    return this.filteredItems().some((x) => selected.has(x.id));
   });
 
   ngOnInit(): void {
@@ -612,6 +749,8 @@ export class AnnotationsComponent implements OnInit {
   protected clearProjectSelection(): void {
     this.selectedProjectId.set('');
     this.items.set([]);
+    this.selectedIds.set(new Set());
+    this.bulkFeedback.set('');
     this.itemsError.set('');
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -790,6 +929,77 @@ export class AnnotationsComponent implements OnInit {
           this.itemsError.set(apiErr.message || 'The annotation queue could not be loaded.');
         },
       });
+  }
+
+  protected isSelected(itemId: string): boolean {
+    return this.selectedIds().has(itemId);
+  }
+
+  protected toggleSelected(itemId: string): void {
+    this.selectedIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }
+
+  protected toggleSelectAllQueue(): void {
+    const list = this.filteredItems();
+    if (this.allQueueSelected()) {
+      this.selectedIds.set(new Set());
+    } else {
+      this.selectedIds.set(new Set(list.map((x) => x.id)));
+    }
+  }
+
+  protected selectAnnotatedDrafts(): void {
+    this.selectedIds.set(new Set(this.draftReadyIds()));
+  }
+
+  protected clearSelectedIds(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  protected bulkSubmitSelected(): void {
+    if (this.bulkSubmitting()) return;
+    const selected = this.selectedIds();
+    const targetIds = this.filteredItems()
+      .filter((x) => selected.has(x.id))
+      .map((x) => x.id);
+    if (targetIds.length === 0) return;
+
+    this.bulkSubmitting.set(true);
+    this.bulkFeedback.set('');
+    this.annotationsService.bulkSubmitAnnotations(targetIds).subscribe({
+      next: (res) => {
+        const submitted = new Set(targetIds);
+        this.items.update((prev) => prev.filter((x) => !submitted.has(x.id)));
+        this.selectedIds.set(new Set());
+        this.bulkSubmitting.set(false);
+        this.bulkFeedbackTone.set('success');
+        this.bulkFeedback.set(`Submitted ${res.processed_count} annotated item(s) for Admin QA review.`);
+        this.toast.success(`Submitted ${res.processed_count} annotated item(s) for QA review.`);
+      },
+      error: (err) => {
+        this.bulkSubmitting.set(false);
+        const apiErr = extractApiError(err);
+        if (apiErr.code === 'PROJECT_CODE_REQUIRED') {
+          const proj = this.selectedProject();
+          if (proj) {
+            this.projectAccess.lockProject(proj.id);
+            this.unlockSelectedProject();
+            return;
+          }
+        }
+        this.bulkFeedbackTone.set('error');
+        this.bulkFeedback.set(apiErr.message || 'Could not submit selected items. Ensure every selected image has at least one saved label.');
+        this.toast.error('Bulk submit failed.');
+      },
+    });
   }
 
   protected formatMode(mode: string): string {

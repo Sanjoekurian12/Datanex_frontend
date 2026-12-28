@@ -219,12 +219,103 @@ interface AnnotatorGroup {
           (actionClick)="selectedAnnotatorId.set(null)"
         />
       } @else {
-        <div class="space-y-2.5">
+        <div class="space-y-3">
+          <div class="dn-card p-3 sm:px-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--dn-text)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  [checked]="allScopedSelected()"
+                  [indeterminate]="someScopedSelected() && !allScopedSelected()"
+                  (change)="toggleSelectAll()"
+                  [disabled]="bulkPending() !== null"
+                  class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500"
+                />
+                Select all ({{ scopedItems().length }})
+              </label>
+              <span class="dn-chip !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
+                {{ selectedCount() }} selected
+              </span>
+              @if (selectedCount() > 0) {
+                <button
+                  type="button"
+                  (click)="clearSelectedIds()"
+                  [disabled]="bulkPending() !== null"
+                  class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs"
+                >
+                  Clear
+                </button>
+              }
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                [ngModel]="bulkNote()"
+                (ngModelChange)="bulkNote.set($event)"
+                [disabled]="bulkPending() !== null"
+                placeholder="Bulk QA note..."
+                class="dn-input !w-full sm:!w-48 !py-1.5 !text-xs"
+              />
+              <button
+                type="button"
+                (click)="bulkReview('approve')"
+                [disabled]="selectedCount() === 0 || bulkPending() !== null"
+                class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
+              >
+                @if (bulkPending() === 'approve') {
+                  Approving {{ selectedCount() }}...
+                } @else {
+                  Approve ({{ selectedCount() }})
+                }
+              </button>
+              <button
+                type="button"
+                (click)="bulkReview('request_changes')"
+                [disabled]="selectedCount() === 0 || bulkPending() !== null"
+                class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs text-amber-700 dark:text-amber-300 border-amber-500/40"
+                title="Send back to annotator for rework"
+              >
+                @if (bulkPending() === 'request_changes') {
+                  Sending {{ selectedCount() }}...
+                } @else {
+                  Rework ({{ selectedCount() }})
+                }
+              </button>
+              <button
+                type="button"
+                (click)="bulkReview('reject')"
+                [disabled]="selectedCount() === 0 || bulkPending() !== null"
+                class="dn-btn dn-btn-danger !px-3 !py-1.5 !text-xs"
+                title="Reject permanently without rework unless reopened by an admin"
+              >
+                @if (bulkPending() === 'reject') {
+                  Rejecting {{ selectedCount() }}...
+                } @else {
+                  Reject ({{ selectedCount() }})
+                }
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
           @for (item of scopedItems(); track item.data_item.id) {
-            <article class="dn-card dn-card-interactive px-3.5 py-3 sm:px-4">
+            <article
+              class="dn-card dn-card-interactive px-3.5 py-3 sm:px-4 transition-shadow"
+              [class.ring-2]="isSelected(item.data_item.id)"
+              [class.ring-indigo-500/40]="isSelected(item.data_item.id)"
+            >
               <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <!-- Thumbnail + Info -->
+                <!-- Checkbox + Thumbnail + Info -->
                 <div class="flex min-w-0 flex-1 items-start sm:items-center gap-3">
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(item.data_item.id)"
+                    (change)="toggleSelected(item.data_item.id)"
+                    [disabled]="bulkPending() !== null || !!isPending(item.data_item.id)"
+                    [aria-label]="'Select ' + item.data_item.file_name"
+                    class="mt-1 sm:mt-0 h-4 w-4 shrink-0 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
                   <button
                     type="button"
                     (click)="inspectedItem.set(item)"
@@ -346,16 +437,27 @@ interface AnnotatorGroup {
                   </button>
                   <button
                     type="button"
+                    (click)="review(item.data_item.id, 'request_changes')"
+                    [disabled]="!!isPending(item.data_item.id)"
+                    class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs text-amber-700 dark:text-amber-300 border-amber-500/40"
+                    title="Send back to annotator for rework"
+                  >
+                    @if (isPending(item.data_item.id) === 'request_changes') { Sending... } @else { Rework }
+                  </button>
+                  <button
+                    type="button"
                     (click)="review(item.data_item.id, 'reject')"
                     [disabled]="!!isPending(item.data_item.id)"
                     class="dn-btn dn-btn-danger !px-3 !py-1.5 !text-xs"
+                    title="Reject without rework (locked unless reopened by an admin)"
                   >
-                    @if (isPending(item.data_item.id) === 'reject') { Sending... } @else { Changes }
+                    @if (isPending(item.data_item.id) === 'reject') { Rejecting... } @else { Reject }
                   </button>
                 </div>
               </div>
             </article>
           }
+          </div>
         </div>
       }
 
@@ -508,11 +610,21 @@ interface AnnotatorGroup {
                 </button>
                 <button
                   type="button"
+                  (click)="review(item.data_item.id, 'request_changes')"
+                  [disabled]="!!isPending(item.data_item.id)"
+                  class="dn-btn dn-btn-secondary text-amber-700 dark:text-amber-300 border-amber-500/40"
+                  title="Send back to annotator for rework"
+                >
+                  @if (isPending(item.data_item.id) === 'request_changes') { Sending... } @else { Rework }
+                </button>
+                <button
+                  type="button"
                   (click)="review(item.data_item.id, 'reject')"
                   [disabled]="!!isPending(item.data_item.id)"
                   class="dn-btn dn-btn-danger"
+                  title="Reject without rework (locked unless reopened by admin)"
                 >
-                  @if (isPending(item.data_item.id) === 'reject') { Sending... } @else { Request changes }
+                  @if (isPending(item.data_item.id) === 'reject') { Rejecting... } @else { Reject (No Rework) }
                 </button>
                 <button
                   type="button"
@@ -554,7 +666,10 @@ export class ReviewsComponent implements OnInit {
   protected readonly feedback = signal('');
   protected readonly feedbackTone = signal<'success' | 'error'>('success');
   protected readonly loadError = signal('');
-  protected readonly pendingAction = signal<Record<string, 'approve' | 'reject' | null>>({});
+  protected readonly pendingAction = signal<Record<string, 'approve' | 'request_changes' | 'reject' | null>>({});
+  protected readonly selectedIds = signal<Set<string>>(new Set());
+  protected readonly bulkPending = signal<'approve' | 'request_changes' | 'reject' | null>(null);
+  protected readonly bulkNote = signal('');
   protected readonly notes: Record<string, string> = {};
 
   protected readonly selectedProject = computed(
@@ -612,6 +727,22 @@ export class ReviewsComponent implements OnInit {
     return this.items().filter((i) => i.data_item.project_id === pid && this.resolveAnnotator(i).id === aid);
   });
 
+  protected readonly selectedCount = computed(() => {
+    const selected = this.selectedIds();
+    return this.scopedItems().filter((i) => selected.has(i.data_item.id)).length;
+  });
+
+  protected readonly allScopedSelected = computed(() => {
+    const list = this.scopedItems();
+    const selected = this.selectedIds();
+    return list.length > 0 && list.every((i) => selected.has(i.data_item.id));
+  });
+
+  protected readonly someScopedSelected = computed(() => {
+    const selected = this.selectedIds();
+    return this.scopedItems().some((i) => selected.has(i.data_item.id));
+  });
+
   ngOnInit(): void {
     this.loadPending();
   }
@@ -638,14 +769,17 @@ export class ReviewsComponent implements OnInit {
   protected selectProject(projectId: string): void {
     this.selectedProjectId.set(projectId);
     this.selectedAnnotatorId.set(null);
+    this.selectedIds.set(new Set());
   }
 
   protected clearSelection(): void {
     this.selectedAnnotatorId.set(null);
     this.selectedProjectId.set(null);
+    this.selectedIds.set(new Set());
   }
 
   protected goBack(): void {
+    this.selectedIds.set(new Set());
     if (this.selectedAnnotatorId()) {
       this.selectedAnnotatorId.set(null);
     } else {
@@ -677,27 +811,105 @@ export class ReviewsComponent implements OnInit {
     this.notes[itemId] = value;
   }
 
-  protected isPending(itemId: string): 'approve' | 'reject' | null {
+  protected isPending(itemId: string): 'approve' | 'request_changes' | 'reject' | null {
     return this.pendingAction()[itemId] ?? null;
   }
 
-  protected review(itemId: string, action: 'approve' | 'reject'): void {
+  protected isSelected(itemId: string): boolean {
+    return this.selectedIds().has(itemId);
+  }
+
+  protected toggleSelected(itemId: string): void {
+    this.selectedIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }
+
+  protected toggleSelectAll(): void {
+    const list = this.scopedItems();
+    if (this.allScopedSelected()) {
+      this.selectedIds.set(new Set());
+    } else {
+      this.selectedIds.set(new Set(list.map((i) => i.data_item.id)));
+    }
+  }
+
+  protected clearSelectedIds(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  protected bulkReview(action: 'approve' | 'request_changes' | 'reject'): void {
+    if (this.bulkPending()) return;
+    const selected = this.selectedIds();
+    const targetIds = this.scopedItems()
+      .filter((i) => selected.has(i.data_item.id))
+      .map((i) => i.data_item.id);
+    if (targetIds.length === 0) return;
+
+    this.bulkPending.set(action);
+    this.annotationsService.bulkReviewAnnotations(targetIds, action, this.bulkNote()).subscribe({
+      next: (res) => {
+        const processedSet = new Set(targetIds);
+        this.items.update((prev) => prev.filter((i) => !processedSet.has(i.data_item.id)));
+        this.selectedIds.set(new Set());
+        this.bulkNote.set('');
+        if (this.inspectedItem() && processedSet.has(this.inspectedItem()!.data_item.id)) {
+          this.inspectedItem.set(null);
+        }
+        this.feedbackTone.set('success');
+        if (action === 'approve') {
+          this.feedback.set(`Approved ${res.processed_count} annotated item(s) into Datasets.`);
+          this.toast.success(`${res.processed_count} annotation(s) approved into Datasets.`);
+        } else if (action === 'request_changes') {
+          this.feedback.set(`Sent ${res.processed_count} item(s) back to the annotator for rework.`);
+          this.toast.success(`Rework requested for ${res.processed_count} item(s).`);
+        } else {
+          this.feedback.set(`Rejected ${res.processed_count} item(s) without rework (locked unless reopened by an admin).`);
+          this.toast.success(`Rejected ${res.processed_count} item(s) (no rework).`);
+        }
+        this.bulkPending.set(null);
+      },
+      error: (err) => {
+        this.feedbackTone.set('error');
+        this.feedback.set(err?.error?.message || 'Bulk review action failed.');
+        this.toast.error('Bulk review failed.');
+        this.bulkPending.set(null);
+      },
+    });
+  }
+
+  protected review(itemId: string, action: 'approve' | 'request_changes' | 'reject'): void {
     if (this.isPending(itemId)) return;
     const note = this.notes[itemId] || '';
     this.pendingAction.update((state) => ({ ...state, [itemId]: action }));
     this.annotationsService.reviewAnnotations(itemId, action, note).subscribe({
       next: (updated) => {
         this.items.update((prev) => prev.filter((i) => i.data_item.id !== itemId));
+        this.selectedIds.update((prev) => {
+          const next = new Set(prev);
+          next.delete(itemId);
+          return next;
+        });
         if (this.inspectedItem()?.data_item.id === itemId) {
           this.inspectedItem.set(null);
         }
         this.feedbackTone.set('success');
-        this.feedback.set(
-          action === 'approve'
-            ? `"${updated.file_name}" approved and added to Datasets.`
-            : `Revision requested for "${updated.file_name}".`,
-        );
-        this.toast.success(action === 'approve' ? 'Annotation approved into dataset.' : 'Revision requested.');
+        if (action === 'approve') {
+          this.feedback.set(`"${updated.file_name}" approved and added to Datasets.`);
+          this.toast.success('Annotation approved into dataset.');
+        } else if (action === 'request_changes') {
+          this.feedback.set(`"${updated.file_name}" sent back to annotator for rework.`);
+          this.toast.success('Rework requested.');
+        } else {
+          this.feedback.set(`"${updated.file_name}" rejected without rework (locked unless reopened by an admin).`);
+          this.toast.success('Item rejected (no rework).');
+        }
         this.pendingAction.update((state) => ({ ...state, [itemId]: null }));
       },
       error: (err) => {

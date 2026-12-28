@@ -280,11 +280,98 @@ interface UploaderGroup {
           (actionClick)="selectedContributorId.set(null)"
         />
       } @else {
-        <div class="space-y-2.5">
+        <div class="space-y-3">
+          <div class="dn-card p-3 sm:px-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--dn-text)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  [checked]="allScopedSelected()"
+                  [indeterminate]="someScopedSelected() && !allScopedSelected()"
+                  (change)="toggleSelectAll()"
+                  [disabled]="bulkPending() !== null"
+                  class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500"
+                />
+                Select all ({{ scopedItems().length }})
+              </label>
+              <span class="dn-chip !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
+                {{ selectedCount() }} selected
+              </span>
+              @if (scopedCleanCount() > 0 && scopedCleanCount() < scopedItems().length) {
+                <button
+                  type="button"
+                  (click)="selectCleanOnly()"
+                  [disabled]="bulkPending() !== null"
+                  class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs text-emerald-700 dark:text-emerald-300"
+                >
+                  Select clean ({{ scopedCleanCount() }})
+                </button>
+              }
+              @if (selectedCount() > 0) {
+                <button
+                  type="button"
+                  (click)="clearSelectedIds()"
+                  [disabled]="bulkPending() !== null"
+                  class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs"
+                >
+                  Clear
+                </button>
+              }
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                [ngModel]="bulkNote()"
+                (ngModelChange)="bulkNote.set($event)"
+                [disabled]="bulkPending() !== null"
+                placeholder="Bulk review note..."
+                class="dn-input !w-full sm:!w-48 !py-1.5 !text-xs"
+              />
+              <button
+                type="button"
+                (click)="bulkReview('approve')"
+                [disabled]="selectedCount() === 0 || bulkPending() !== null"
+                class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
+              >
+                @if (bulkPending() === 'approve') {
+                  Approving {{ selectedCount() }}...
+                } @else {
+                  Approve selected ({{ selectedCount() }})
+                }
+              </button>
+              <button
+                type="button"
+                (click)="bulkReview('reject')"
+                [disabled]="selectedCount() === 0 || bulkPending() !== null"
+                class="dn-btn dn-btn-danger !px-3 !py-1.5 !text-xs"
+              >
+                @if (bulkPending() === 'reject') {
+                  Rejecting {{ selectedCount() }}...
+                } @else {
+                  Reject selected ({{ selectedCount() }})
+                }
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
           @for (item of scopedItems(); track item.id) {
-            <article class="dn-card dn-card-interactive px-3.5 py-3 sm:px-4">
+            <article
+              class="dn-card dn-card-interactive px-3.5 py-3 sm:px-4 transition-shadow"
+              [class.ring-2]="isSelected(item.id)"
+              [class.ring-indigo-500/40]="isSelected(item.id)"
+            >
               <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div class="flex min-w-0 flex-1 items-start sm:items-center gap-3">
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(item.id)"
+                    (change)="toggleSelected(item.id)"
+                    [disabled]="bulkPending() !== null || isPending(item.id) !== null"
+                    [aria-label]="'Select ' + item.file_name"
+                    class="mt-1 sm:mt-0 h-4 w-4 shrink-0 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
                   <button
                     type="button"
                     (click)="inspectedItem.set(item)"
@@ -394,7 +481,8 @@ interface UploaderGroup {
                     type="button"
                     (click)="review(item.id, 'reject')"
                     [disabled]="isPending(item.id) !== null"
-                    class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
+                    class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs text-rose-600 dark:text-rose-400"
+                    title="Reject without rework (locked unless reopened by an admin)"
                   >
                     @if (isPending(item.id) === 'reject') { Rejecting... } @else { Reject }
                   </button>
@@ -412,6 +500,7 @@ interface UploaderGroup {
               </div>
             </article>
           }
+          </div>
         </div>
       }
 
@@ -578,9 +667,10 @@ interface UploaderGroup {
                   type="button"
                   (click)="review(item.id, 'reject')"
                   [disabled]="isPending(item.id) !== null"
-                  class="dn-btn dn-btn-secondary"
+                  class="dn-btn dn-btn-secondary text-rose-600 dark:text-rose-400"
+                  title="Reject without rework (locked unless reopened by an admin)"
                 >
-                  @if (isPending(item.id) === 'reject') { Rejecting... } @else { Reject }
+                  @if (isPending(item.id) === 'reject') { Rejecting... } @else { Reject (No Rework) }
                 </button>
                 <button
                   type="button"
@@ -743,6 +833,9 @@ export class ContributionsComponent implements OnInit {
   protected readonly feedbackTone = signal<'success' | 'error'>('success');
   protected readonly loadError = signal('');
   protected readonly pendingAction = signal<Record<string, 'approve' | 'reject' | 'delete' | null>>({});
+  protected readonly selectedIds = signal<Set<string>>(new Set());
+  protected readonly bulkPending = signal<'approve' | 'reject' | null>(null);
+  protected readonly bulkNote = signal('');
   protected readonly notes: Record<string, string> = {};
 
   protected readonly selectedProject = computed(
@@ -803,6 +896,26 @@ export class ContributionsComponent implements OnInit {
     return this.items().filter((i) => i.project_id === pid && i.uploaded_by_id === uid);
   });
 
+  protected readonly selectedCount = computed(() => {
+    const selected = this.selectedIds();
+    return this.scopedItems().filter((i) => selected.has(i.id)).length;
+  });
+
+  protected readonly allScopedSelected = computed(() => {
+    const list = this.scopedItems();
+    const selected = this.selectedIds();
+    return list.length > 0 && list.every((i) => selected.has(i.id));
+  });
+
+  protected readonly someScopedSelected = computed(() => {
+    const selected = this.selectedIds();
+    return this.scopedItems().some((i) => selected.has(i.id));
+  });
+
+  protected readonly scopedCleanCount = computed(
+    () => this.scopedItems().filter((i) => !i.quality_report?.has_warnings).length,
+  );
+
   ngOnInit(): void {
     this.loadPending();
   }
@@ -829,16 +942,19 @@ export class ContributionsComponent implements OnInit {
   protected selectProject(projectId: string): void {
     this.selectedProjectId.set(projectId);
     this.selectedContributorId.set(null);
+    this.selectedIds.set(new Set());
     this.loadAssignments(projectId);
   }
 
   protected clearSelection(): void {
     this.selectedContributorId.set(null);
     this.selectedProjectId.set(null);
+    this.selectedIds.set(new Set());
     this.assignmentOverview.set(null);
   }
 
   protected goBack(): void {
+    this.selectedIds.set(new Set());
     if (this.selectedContributorId()) {
       this.selectedContributorId.set(null);
     } else {
@@ -969,6 +1085,83 @@ export class ContributionsComponent implements OnInit {
     );
   }
 
+  protected isSelected(itemId: string): boolean {
+    return this.selectedIds().has(itemId);
+  }
+
+  protected toggleSelected(itemId: string): void {
+    this.selectedIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }
+
+  protected toggleSelectAll(): void {
+    const list = this.scopedItems();
+    if (this.allScopedSelected()) {
+      this.selectedIds.set(new Set());
+    } else {
+      this.selectedIds.set(new Set(list.map((i) => i.id)));
+    }
+  }
+
+  protected selectCleanOnly(): void {
+    const clean = this.scopedItems().filter((i) => !i.quality_report?.has_warnings);
+    this.selectedIds.set(new Set(clean.map((i) => i.id)));
+  }
+
+  protected clearSelectedIds(): void {
+    this.selectedIds.set(new Set());
+  }
+
+  protected bulkReview(action: 'approve' | 'reject'): void {
+    if (this.bulkPending()) return;
+    const selected = this.selectedIds();
+    const targetIds = this.scopedItems()
+      .filter((i) => selected.has(i.id))
+      .map((i) => i.id);
+    if (targetIds.length === 0) return;
+
+    this.bulkPending.set(action);
+    this.contributionsService.bulkReviewDataItems(targetIds, action, this.bulkNote()).subscribe({
+      next: (res) => {
+        const processedSet = new Set(targetIds);
+        this.items.update((prev) => prev.filter((i) => !processedSet.has(i.id)));
+        this.selectedIds.set(new Set());
+        this.bulkNote.set('');
+        if (this.inspectedItem() && processedSet.has(this.inspectedItem()!.id)) {
+          this.inspectedItem.set(null);
+        }
+        this.feedbackTone.set('success');
+        this.feedback.set(
+          action === 'approve'
+            ? `Approved ${res.processed_count} image(s) into the unannotated queue.`
+            : `Rejected ${res.processed_count} image(s) (no rework unless reopened by an admin).`,
+        );
+        this.toast.success(
+          action === 'approve'
+            ? `${res.processed_count} image(s) approved.`
+            : `${res.processed_count} image(s) rejected (locked).`,
+        );
+        this.bulkPending.set(null);
+        if (action === 'approve' && this.selectedProjectId()) {
+          this.loadAssignments(this.selectedProjectId()!);
+        }
+      },
+      error: (err) => {
+        this.feedbackTone.set('error');
+        this.feedback.set(err?.error?.message || 'Bulk review action failed.');
+        this.toast.error('Bulk review failed.');
+        this.bulkPending.set(null);
+      },
+    });
+  }
+
   protected review(itemId: string, action: 'approve' | 'reject'): void {
     if (this.isPending(itemId)) return;
     const note = this.notes[itemId] || '';
@@ -976,6 +1169,11 @@ export class ContributionsComponent implements OnInit {
     this.contributionsService.reviewDataItem(itemId, action, note).subscribe({
       next: (updated) => {
         this.items.update((prev) => prev.filter((i) => i.id !== itemId));
+        this.selectedIds.update((prev) => {
+          const next = new Set(prev);
+          next.delete(itemId);
+          return next;
+        });
         if (this.inspectedItem()?.id === itemId) {
           this.inspectedItem.set(null);
         }
@@ -983,9 +1181,9 @@ export class ContributionsComponent implements OnInit {
         this.feedback.set(
           action === 'approve'
             ? `"${updated.file_name}" approved and moved to Unannotated Data.`
-            : `"${updated.file_name}" was rejected.`,
+            : `"${updated.file_name}" rejected without rework (locked unless reopened by an admin).`,
         );
-        this.toast.success(action === 'approve' ? 'Data item approved.' : 'Data item rejected.');
+        this.toast.success(action === 'approve' ? 'Data item approved.' : 'Data item rejected (no rework).');
         this.pendingAction.update((state) => ({ ...state, [itemId]: null }));
         if (action === 'approve' && this.selectedProjectId()) {
           this.loadAssignments(this.selectedProjectId()!);

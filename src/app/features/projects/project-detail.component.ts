@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { map } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApiClientService } from '../../core/services/api-client.service';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
@@ -981,28 +981,85 @@ interface ProjectSectionLink {
                       <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                         <mat-icon class="!text-[26px] !h-[26px] !w-[26px]">cloud_upload</mat-icon>
                       </div>
-                      <p class="mt-4 text-base font-semibold">Drop images here</p>
-                      <p class="dn-caption mt-1.5">PNG, JPG, JPEG, GIF, and WEBP. Multiple files are supported.</p>
-                      <label class="dn-btn dn-btn-primary mt-5 !cursor-pointer">
-                        <mat-icon class="!text-[18px] !h-[18px] !w-[18px]">folder_open</mat-icon>
-                        Choose files
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          (change)="onFilesSelected($event)"
-                          class="sr-only"
-                        />
-                      </label>
+                      <p class="mt-4 text-base font-semibold">Drop images or folders here</p>
+                      <p class="dn-caption mt-1.5">
+                        PNG, JPG, JPEG, GIF, and WEBP. Upload individual images, multi-file batches, or entire folders.
+                      </p>
+                      <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                        <label class="dn-btn dn-btn-primary !cursor-pointer">
+                          <mat-icon class="!text-[18px] !h-[18px] !w-[18px]">add_photo_alternate</mat-icon>
+                          Choose files
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            (change)="onFilesSelected($event)"
+                            class="sr-only"
+                          />
+                        </label>
+                        <label class="dn-btn dn-btn-secondary !cursor-pointer">
+                          <mat-icon class="!text-[18px] !h-[18px] !w-[18px]">drive_folder_upload</mat-icon>
+                          Choose folder
+                          <input
+                            type="file"
+                            webkitdirectory
+                            directory
+                            multiple
+                            (change)="onFolderSelected($event)"
+                            class="sr-only"
+                          />
+                        </label>
+                      </div>
                     </div>
 
-                    @if (scanningUploads()) {
-                      <div class="mt-5 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 flex items-center gap-3 text-sm text-indigo-700 dark:text-indigo-300">
-                        <mat-icon class="!text-[20px] !h-5 !w-5 animate-spin">sync</mat-icon>
-                        <span>Smart Upload Gatekeeper is checking SHA-256 hashes, perceptual similarity, blur, brightness, and resolution...</span>
+                    <!-- 3-Step Upload Stepper -->
+                    @if (scanningUploads() || scannedUploads().length > 0 || s3UploadRecords().length > 0) {
+                      <div class="mt-5 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-3">
+                        <div class="grid grid-cols-3 gap-2 text-xs">
+                          <div
+                            class="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium transition-colors"
+                            [class.bg-indigo-500/15]="uploadWizardStep() === 'preview'"
+                            [class.text-indigo-700]="uploadWizardStep() === 'preview'"
+                            [class.dark:text-indigo-300]="uploadWizardStep() === 'preview'"
+                            [class.text-emerald-700]="uploadWizardStep() !== 'preview'"
+                            [class.dark:text-emerald-300]="uploadWizardStep() !== 'preview'"
+                          >
+                            <span class="dn-code !text-[10px]">01</span>
+                            <span class="truncate">Preview Images</span>
+                          </div>
+                          <div
+                            class="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium transition-colors"
+                            [class.bg-indigo-500/15]="uploadWizardStep() === 'uploading'"
+                            [class.text-indigo-700]="uploadWizardStep() === 'uploading'"
+                            [class.dark:text-indigo-300]="uploadWizardStep() === 'uploading'"
+                            [class.text-emerald-700]="uploadWizardStep() === 'complete' && s3SubmittedCount() > 0"
+                            [class.dark:text-emerald-300]="uploadWizardStep() === 'complete' && s3SubmittedCount() > 0"
+                            [class.text-[var(--dn-text-muted)]]="uploadWizardStep() === 'preview'"
+                          >
+                            <span class="dn-code !text-[10px]">02</span>
+                            <span class="truncate">Upload Data</span>
+                          </div>
+                          <div
+                            class="flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium transition-colors"
+                            [class.bg-indigo-500/15]="uploadWizardStep() === 'complete'"
+                            [class.text-indigo-700]="uploadWizardStep() === 'complete'"
+                            [class.dark:text-indigo-300]="uploadWizardStep() === 'complete'"
+                            [class.text-[var(--dn-text-muted)]]="uploadWizardStep() !== 'complete'"
+                          >
+                            <span class="dn-code !text-[10px]">03</span>
+                            <span class="truncate">Review Option</span>
+                          </div>
+                        </div>
                       </div>
-                    } @else if (scannedUploads().length > 0) {
-                      <div class="mt-5 space-y-3">
+                    }
+
+                    @if (scanningUploads()) {
+                      <div class="mt-4 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 flex items-center gap-3 text-sm text-indigo-700 dark:text-indigo-300">
+                        <mat-icon class="!text-[20px] !h-5 !w-5 animate-spin">sync</mat-icon>
+                        <span>Smart Upload Gatekeeper is preparing previews and checking SHA-256 hashes, blur, brightness, and resolution...</span>
+                      </div>
+                    } @else if (uploadWizardStep() === 'preview' && scannedUploads().length > 0) {
+                      <div class="mt-4 space-y-3">
                         @if (flaggedUploadCount() > 0) {
                           <div class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3" role="alert">
                             <div class="flex items-start gap-2.5">
@@ -1014,7 +1071,7 @@ interface ProjectSectionLink {
                                   Gatekeeper flagged {{ flaggedUploadCount() }} {{ flaggedUploadCount() === 1 ? 'image' : 'images' }}
                                 </p>
                                 <p class="text-amber-800 dark:text-amber-300">
-                                  Duplicate or low-quality images were detected before upload. You can drop flagged images, upload only clean images, or proceed anyway—any warnings and duplicate match evidence will be sent directly to the Admin in Data Review.
+                                  Preview each image below and choose which ones to upload to the project. Warnings and duplicate match evidence are preserved for Admin Data Review.
                                 </p>
                               </div>
                             </div>
@@ -1023,7 +1080,6 @@ interface ProjectSectionLink {
                               <button
                                 type="button"
                                 (click)="dropFlaggedUploads()"
-                                [disabled]="uploading()"
                                 class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
                               >
                                 <mat-icon class="!text-[15px] !h-4 !w-4">filter_alt</mat-icon>
@@ -1032,23 +1088,21 @@ interface ProjectSectionLink {
                               @if (cleanUploadCount() > 0) {
                                 <button
                                   type="button"
-                                  (click)="uploadScannedEntries(true)"
-                                  [disabled]="uploading()"
+                                  (click)="selectCleanUploads()"
+                                  class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs"
+                                >
+                                  <mat-icon class="!text-[15px] !h-4 !w-4">check_box</mat-icon>
+                                  Select {{ cleanUploadCount() }} clean
+                                </button>
+                                <button
+                                  type="button"
+                                  (click)="startS3Upload(true)"
                                   class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
                                 >
-                                  <mat-icon class="!text-[15px] !h-4 !w-4">verified</mat-icon>
-                                  Upload {{ cleanUploadCount() }} clean only
+                                  <mat-icon class="!text-[15px] !h-4 !w-4">cloud_upload</mat-icon>
+                                  Upload {{ cleanUploadCount() }} clean data
                                 </button>
                               }
-                              <button
-                                type="button"
-                                (click)="uploadScannedEntries(false)"
-                                [disabled]="uploading()"
-                                class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs !bg-amber-600 !border-amber-600 hover:!bg-amber-500"
-                              >
-                                <mat-icon class="!text-[15px] !h-4 !w-4">upload</mat-icon>
-                                {{ uploading() ? 'Uploading...' : 'Upload anyway (' + scannedUploads().length + ' total)' }}
-                              </button>
                             </div>
                           </div>
                         }
@@ -1056,8 +1110,18 @@ interface ProjectSectionLink {
                         <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-4">
                           <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                             <div class="flex flex-wrap items-center gap-2">
+                              <label class="inline-flex items-center gap-2 text-xs font-medium text-[var(--dn-text)] cursor-pointer select-none pr-1">
+                                <input
+                                  type="checkbox"
+                                  [checked]="allScannedSelected()"
+                                  [indeterminate]="someScannedSelected() && !allScannedSelected()"
+                                  (change)="toggleSelectAllUploads()"
+                                  class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500"
+                                />
+                                Select all
+                              </label>
                               <span class="dn-chip !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
-                                {{ scannedUploads().length }} queued
+                                {{ selectedUploadCount() }}/{{ scannedUploads().length }} selected
                               </span>
                               <span class="dn-chip !bg-emerald-500/10 !text-emerald-700 dark:!text-emerald-300 !border-emerald-500/20">
                                 {{ cleanUploadCount() }} clean
@@ -1068,28 +1132,76 @@ interface ProjectSectionLink {
                                 </span>
                               }
                             </div>
-                            <div class="flex items-center gap-2">
-                              <button type="button" (click)="clearSelectedFiles()" [disabled]="uploading()" class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs">
-                                Clear all
-                              </button>
-                              @if (flaggedUploadCount() === 0) {
+                            <div class="flex flex-wrap items-center gap-2">
+                              @if (selectedUploadCount() > 0) {
                                 <button
                                   type="button"
-                                  (click)="uploadScannedEntries(false)"
-                                  [disabled]="uploading()"
-                                  class="dn-btn dn-btn-primary !py-2"
+                                  (click)="dropSelectedUploads()"
+                                  class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs text-rose-600 dark:text-rose-400"
                                 >
-                                  <mat-icon class="!text-[18px] !h-[18px] !w-[18px]">upload</mat-icon>
-                                  {{ uploading() ? 'Uploading...' : 'Upload ' + scannedUploads().length + ' clean image(s)' }}
+                                  Drop selected ({{ selectedUploadCount() }})
                                 </button>
                               }
+                              <button type="button" (click)="clearSelectedFiles()" class="dn-btn dn-btn-ghost !px-2 !py-1 !text-xs">
+                                Clear all
+                              </button>
+                              <button
+                                type="button"
+                                (click)="startS3Upload(false)"
+                                [disabled]="selectedUploadCount() === 0"
+                                class="dn-btn dn-btn-primary !py-2 !text-xs"
+                              >
+                                <mat-icon class="!text-[17px] !h-[17px] !w-[17px]">cloud_upload</mat-icon>
+                                Upload data ({{ selectedUploadCount() }})
+                              </button>
                             </div>
                           </div>
 
-                          <div class="max-h-96 space-y-2.5 overflow-y-auto pr-1">
+                          <!-- Preview Gallery Strip -->
+                          <div class="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-6">
                             @for (entry of scannedUploads(); track entry.uid) {
                               <div
-                                class="rounded-xl border p-3 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between"
+                                class="group relative overflow-hidden rounded-lg border bg-slate-950 transition-all"
+                                [class.border-indigo-500]="isUploadSelected(entry.uid)"
+                                [class.ring-2]="isUploadSelected(entry.uid)"
+                                [class.ring-indigo-500/40]="isUploadSelected(entry.uid)"
+                                [class.border-[var(--dn-border)]]="!isUploadSelected(entry.uid)"
+                              >
+                                <input
+                                  type="checkbox"
+                                  [checked]="isUploadSelected(entry.uid)"
+                                  (change)="toggleUploadSelection(entry.uid)"
+                                  [aria-label]="'Select ' + entry.file.name"
+                                  class="absolute left-1.5 top-1.5 z-10 h-3.5 w-3.5 rounded border-white/40 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                />
+                                <button
+                                  type="button"
+                                  (click)="previewStagedEntry.set(entry)"
+                                  class="block h-20 w-full focus:outline-none"
+                                  title="Click to preview full size"
+                                >
+                                  <img
+                                    [src]="entry.previewUrl"
+                                    [alt]="entry.file.name"
+                                    class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                  />
+                                  <span class="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/0 opacity-0 transition-all group-hover:bg-slate-950/45 group-hover:opacity-100">
+                                    <mat-icon class="!text-[18px] !h-[18px] !w-[18px] text-white">zoom_in</mat-icon>
+                                  </span>
+                                </button>
+                                <div class="bg-slate-950/85 px-1.5 py-1 text-[10px] text-slate-200 truncate">
+                                  {{ entry.file.name }}
+                                </div>
+                              </div>
+                            }
+                          </div>
+
+                          <div class="max-h-80 space-y-2 overflow-y-auto pr-1">
+                            @for (entry of scannedUploads(); track entry.uid) {
+                              <div
+                                class="rounded-xl border p-3 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between transition-colors"
+                                [class.ring-2]="isUploadSelected(entry.uid)"
+                                [class.ring-indigo-500/40]="isUploadSelected(entry.uid)"
                                 [class.border-rose-500/40]="entry.hasErrors"
                                 [class.bg-rose-500/5]="entry.hasErrors"
                                 [class.border-amber-500/40]="!entry.hasErrors && entry.hasWarnings"
@@ -1098,14 +1210,33 @@ interface ProjectSectionLink {
                                 [class.bg-[var(--dn-surface)]]="!entry.hasWarnings"
                               >
                                 <div class="flex min-w-0 flex-1 items-start gap-3">
-                                  <img
-                                    [src]="entry.previewUrl"
-                                    [alt]="entry.file.name"
-                                    class="h-14 w-16 shrink-0 rounded-lg border border-[var(--dn-border)] bg-slate-950 object-cover"
+                                  <input
+                                    type="checkbox"
+                                    [checked]="isUploadSelected(entry.uid)"
+                                    (change)="toggleUploadSelection(entry.uid)"
+                                    [aria-label]="'Select ' + entry.file.name"
+                                    class="mt-1 h-4 w-4 shrink-0 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
                                   />
+                                  <button
+                                    type="button"
+                                    (click)="previewStagedEntry.set(entry)"
+                                    class="group relative h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--dn-border)] bg-slate-950 focus:outline-none"
+                                    title="Preview full image"
+                                  >
+                                    <img
+                                      [src]="entry.previewUrl"
+                                      [alt]="entry.file.name"
+                                      class="h-full w-full object-cover"
+                                    />
+                                  </button>
                                   <div class="min-w-0 flex-1 space-y-1.5">
                                     <div class="flex flex-wrap items-center gap-2">
                                       <span class="truncate text-xs font-semibold text-[var(--dn-text)]">{{ entry.file.name }}</span>
+                                      @if (relativeFolderPath(entry.file); as relPath) {
+                                        <span class="rounded-md bg-slate-500/10 px-1.5 py-0.5 font-mono text-[10px] text-[var(--dn-text-muted)]">
+                                          {{ relPath }}
+                                        </span>
+                                      }
                                       <span class="font-mono text-[10px] text-[var(--dn-text-muted)]">
                                         {{ entry.width }}×{{ entry.height }}
                                       </span>
@@ -1162,7 +1293,6 @@ interface ProjectSectionLink {
                                 <button
                                   type="button"
                                   (click)="removeScannedUpload(entry.uid)"
-                                  [disabled]="uploading()"
                                   class="dn-btn dn-btn-ghost !px-2.5 !py-1 !text-xs text-rose-600 dark:text-rose-400 shrink-0"
                                   title="Drop this image from upload queue"
                                 >
@@ -1172,6 +1302,209 @@ interface ProjectSectionLink {
                               </div>
                             }
                           </div>
+                        </div>
+                      </div>
+                    } @else if (s3UploadRecords().length > 0) {
+                      <!-- Step 2 & 3: Per-image S3 Upload Status + Option for Review -->
+                      <div class="mt-4 space-y-3">
+                        <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-4 space-y-3">
+                          <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="space-y-1">
+                              <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-sm font-semibold text-[var(--dn-text)]">
+                                  Upload Progress
+                                </span>
+                                <span class="dn-chip !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
+                                  {{ s3CompletedCount() }} / {{ s3UploadRecords().length }} uploaded
+                                </span>
+                                @if (s3FailedCount() > 0) {
+                                  <span class="dn-chip !bg-rose-500/10 !text-rose-700 dark:!text-rose-300 !border-rose-500/20">
+                                    {{ s3FailedCount() }} failed
+                                  </span>
+                                }
+                              </div>
+                              <p class="dn-caption">
+                                Each image is uniquely renamed and uploaded to the project before entering Data Review.
+                              </p>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                              @if (s3FailedCount() > 0 && !uploading()) {
+                                <button
+                                  type="button"
+                                  (click)="retryFailedS3Uploads()"
+                                  class="dn-btn dn-btn-secondary !px-3 !py-1.5 !text-xs text-rose-600 dark:text-rose-400"
+                                >
+                                  <mat-icon class="!text-[15px] !h-4 !w-4">refresh</mat-icon>
+                                  Retry failed ({{ s3FailedCount() }})
+                                </button>
+                              }
+                              @if (!uploading()) {
+                                <button
+                                  type="button"
+                                  (click)="resetUploadSession()"
+                                  class="dn-btn dn-btn-ghost !px-2.5 !py-1.5 !text-xs"
+                                >
+                                  Upload another batch
+                                </button>
+                              }
+                            </div>
+                          </div>
+
+                          <!-- Progress bar -->
+                          <div class="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                            <div
+                              class="h-full rounded-full transition-all duration-300"
+                              [class.bg-emerald-500]="s3FailedCount() === 0 && !uploading()"
+                              [class.bg-indigo-500]="uploading()"
+                              [class.bg-amber-500]="s3FailedCount() > 0 && !uploading()"
+                              [style.width.%]="s3UploadProgressPercent()"
+                            ></div>
+                          </div>
+
+                          <!-- Per-image live status list -->
+                          <div class="max-h-80 space-y-2 overflow-y-auto pr-1">
+                            @for (rec of s3UploadRecords(); track rec.uid) {
+                              <div class="rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface)] p-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <div class="flex min-w-0 flex-1 items-center gap-3">
+                                  @if (rec.status === 'uploaded' || rec.status === 'submitted') {
+                                    <input
+                                      type="checkbox"
+                                      [checked]="isS3ItemSelectedForReview(rec.uid)"
+                                      [disabled]="rec.status === 'submitted' || submittingReview()"
+                                      (change)="toggleS3ItemForReview(rec.uid)"
+                                      [aria-label]="'Select ' + rec.fileName + ' for review'"
+                                      class="h-4 w-4 shrink-0 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                    />
+                                  }
+                                  <button
+                                    type="button"
+                                    (click)="rec.uploadedItem ? inspectedDataItem.set(rec.uploadedItem) : null"
+                                    class="h-12 w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--dn-border)] bg-slate-950 focus:outline-none"
+                                    title="Preview image"
+                                  >
+                                    <img
+                                      [src]="rec.uploadedItem ? api.resolveAssetUrl(rec.uploadedItem.file_url) : rec.previewUrl"
+                                      [alt]="rec.fileName"
+                                      class="h-full w-full object-cover"
+                                    />
+                                  </button>
+                                  <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                      <span class="truncate text-xs font-semibold text-[var(--dn-text)]">
+                                        {{ rec.uploadedItem?.file_name || rec.fileName }}
+                                      </span>
+                                      @if (rec.uploadedItem?.original_file_name && rec.uploadedItem!.original_file_name !== rec.uploadedItem!.file_name) {
+                                        <span class="text-[10px] text-[var(--dn-text-muted)] truncate">
+                                          (orig: {{ rec.uploadedItem!.original_file_name }})
+                                        </span>
+                                      }
+                                    </div>
+                                    @if (rec.uploadedItem) {
+                                      <p class="mt-0.5 truncate font-mono text-[10px] text-[var(--dn-text-muted)]">
+                                        {{ rec.uploadedItem.width }}×{{ rec.uploadedItem.height }} · Stored in project
+                                      </p>
+                                    } @else if (rec.error) {
+                                      <p class="mt-0.5 text-[11px] text-rose-600 dark:text-rose-400">{{ rec.error }}</p>
+                                    } @else {
+                                      <p class="mt-0.5 text-[11px] text-[var(--dn-text-muted)]">
+                                        {{ rec.status === 'uploading' ? 'Uploading image to project...' : 'Waiting in upload queue...' }}
+                                      </p>
+                                    }
+                                  </div>
+                                </div>
+
+                                <div class="flex items-center gap-2 shrink-0">
+                                  @switch (rec.status) {
+                                    @case ('queued') {
+                                      <span class="inline-flex items-center gap-1 rounded-full bg-slate-500/15 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                        <mat-icon class="!text-[13px] !h-3.5 !w-3.5">schedule</mat-icon>
+                                        Queued
+                                      </span>
+                                    }
+                                    @case ('uploading') {
+                                      <span class="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                                        <mat-icon class="!text-[13px] !h-3.5 !w-3.5 animate-spin">sync</mat-icon>
+                                        Uploading...
+                                      </span>
+                                    }
+                                    @case ('uploaded') {
+                                      <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                        <mat-icon class="!text-[13px] !h-3.5 !w-3.5">cloud_done</mat-icon>
+                                        Uploaded
+                                      </span>
+                                    }
+                                    @case ('submitted') {
+                                      <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-1 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                                        <mat-icon class="!text-[13px] !h-3.5 !w-3.5">fact_check</mat-icon>
+                                        In Data Review
+                                      </span>
+                                    }
+                                    @case ('failed') {
+                                      <span class="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                                        <mat-icon class="!text-[13px] !h-3.5 !w-3.5">error_outline</mat-icon>
+                                        Failed
+                                      </span>
+                                    }
+                                  }
+                                </div>
+                              </div>
+                            }
+                          </div>
+
+                          <!-- Step 3: Option for Review -->
+                          @if (!uploading() && (s3ReadyForReviewCount() > 0 || s3SubmittedCount() > 0)) {
+                            <div class="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                              <div class="space-y-0.5">
+                                @if (s3ReadyForReviewCount() > 0) {
+                                  <p class="text-xs font-semibold text-[var(--dn-text)]">
+                                    {{ s3ReadyForReviewCount() }} uploaded image(s) — ready for Data Review
+                                  </p>
+                                  <p class="text-[11px] text-[var(--dn-text-muted)]">
+                                    Select the uploaded images above and send them for Data Review when ready.
+                                  </p>
+                                } @else {
+                                  <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                    {{ s3SubmittedCount() }} image(s) sent to Data Review!
+                                  </p>
+                                  <p class="text-[11px] text-[var(--dn-text-muted)]">
+                                    An admin can now inspect and approve them into the annotation queue.
+                                  </p>
+                                }
+                              </div>
+
+                              <div class="flex flex-wrap items-center gap-2">
+                                @if (s3ReadyForReviewCount() > 0) {
+                                  <button
+                                    type="button"
+                                    (click)="toggleSelectAllS3ForReview()"
+                                    [disabled]="submittingReview()"
+                                    class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
+                                  >
+                                    {{ allS3ReadySelectedForReview() ? 'Clear selection' : 'Select all (' + s3ReadyForReviewCount() + ')' }}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    (click)="submitS3ItemsForReview()"
+                                    [disabled]="selectedS3ReviewCount() === 0 || submittingReview()"
+                                    class="dn-btn dn-btn-primary !px-3.5 !py-1.5 !text-xs"
+                                  >
+                                    <mat-icon class="!text-[16px] !h-4 !w-4">fact_check</mat-icon>
+                                    {{ submittingReview() ? 'Submitting...' : 'Proceed to Review (' + selectedS3ReviewCount() + ')' }}
+                                  </button>
+                                }
+                                @if (isProjectAdmin() && s3SubmittedCount() > 0) {
+                                  <a
+                                    routerLink="/data-review"
+                                    class="dn-btn dn-btn-primary !px-3.5 !py-1.5 !text-xs !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
+                                  >
+                                    <mat-icon class="!text-[16px] !h-4 !w-4">open_in_new</mat-icon>
+                                    Open Data Review
+                                  </a>
+                                }
+                              </div>
+                            </div>
+                          }
                         </div>
                       </div>
                     }
@@ -1801,6 +2134,16 @@ interface ProjectSectionLink {
                                   <mat-icon class="!text-[14px] !h-3.5 !w-3.5">draw</mat-icon>
                                   Annotate
                                 </a>
+                              } @else if (item.status === 'uploaded') {
+                                <button
+                                  type="button"
+                                  (click)="submitSingleItemForReview(item)"
+                                  [disabled]="submittingReview()"
+                                  class="dn-btn dn-btn-primary !px-2 !py-1 !text-[11px]"
+                                >
+                                  <mat-icon class="!text-[14px] !h-3.5 !w-3.5">fact_check</mat-icon>
+                                  Review
+                                </button>
                               } @else {
                                 <span class="dn-muted inline-flex items-center gap-0.5 text-[10px]">
                                   <mat-icon class="!text-[12px] !h-3 !w-3">lock</mat-icon>
@@ -2151,6 +2494,29 @@ interface ProjectSectionLink {
       </dn-modal>
 
       <dn-modal
+        [open]="previewStagedEntry() !== null"
+        size="xl"
+        [title]="previewStagedEntry()?.file?.name || 'Staged Image Preview'"
+        [subtitle]="previewStagedEntry() ? previewStagedEntry()!.width + '×' + previewStagedEntry()!.height + ' · Sharpness ' + previewStagedEntry()!.blurScore + ' · Luma ' + previewStagedEntry()!.brightness : ''"
+        (closed)="previewStagedEntry.set(null)"
+      >
+        @if (previewStagedEntry(); as entry) {
+          <div class="space-y-3">
+            <div class="overflow-hidden rounded-xl border border-[var(--dn-border)] bg-slate-950 flex items-center justify-center">
+              <img
+                [src]="entry.previewUrl"
+                [alt]="entry.file.name"
+                class="max-h-[70vh] w-auto object-contain"
+              />
+            </div>
+            @if (relativeFolderPath(entry.file); as relPath) {
+              <p class="font-mono text-xs text-[var(--dn-text-muted)]">Folder path: {{ relPath }}</p>
+            }
+          </div>
+        }
+      </dn-modal>
+
+      <dn-modal
         [open]="inspectedDataItem() !== null"
         size="xl"
         [title]="inspectedDataItem()?.file_name || 'Data Item Preview'"
@@ -2220,8 +2586,22 @@ export class ProjectDetailComponent implements OnInit {
   protected readonly availableUsers = signal<UserSummary[]>([]);
   protected readonly selectedFiles = signal<File[]>([]);
   protected readonly scannedUploads = signal<ScannedUploadEntry[]>([]);
+  protected readonly selectedUploadUids = signal<Set<string>>(new Set());
   protected readonly scanningUploads = signal(false);
   protected readonly uploading = signal(false);
+  protected readonly uploadProgressText = signal('');
+  protected readonly previewStagedEntry = signal<ScannedUploadEntry | null>(null);
+  protected readonly s3UploadRecords = signal<Array<{
+    uid: string;
+    fileName: string;
+    previewUrl: string;
+    entry: ScannedUploadEntry;
+    status: 'queued' | 'uploading' | 'uploaded' | 'submitted' | 'failed';
+    error?: string;
+    uploadedItem?: DataItem;
+  }>>([]);
+  protected readonly selectedS3ReviewUids = signal<Set<string>>(new Set());
+  protected readonly submittingReview = signal(false);
   protected readonly dragging = signal(false);
   protected readonly statusFilter = signal<string>('all');
   protected readonly activeSection = signal<ProjectSection>('overview');
@@ -2286,9 +2666,10 @@ export class ProjectDetailComponent implements OnInit {
 
   protected readonly statusTabs = [
     { label: 'All', value: 'all' },
+    { label: 'Uploaded', value: 'uploaded' },
+    { label: 'Data review', value: 'pending_data_review' },
     { label: 'Unannotated', value: 'unannotated' },
     { label: 'In annotation', value: 'in_annotation' },
-    { label: 'Data review', value: 'pending_data_review' },
     { label: 'Label review', value: 'pending_annotation_review' },
     { label: 'Approved', value: 'approved_for_dataset' },
   ];
@@ -2342,6 +2723,67 @@ export class ProjectDetailComponent implements OnInit {
   protected readonly flaggedUploadCount = computed(
     () => this.scannedUploads().filter((entry) => entry.hasWarnings).length,
   );
+
+  protected readonly selectedUploadCount = computed(() => {
+    const selected = this.selectedUploadUids();
+    return this.scannedUploads().filter((entry) => selected.has(entry.uid)).length;
+  });
+
+  protected readonly allScannedSelected = computed(() => {
+    const list = this.scannedUploads();
+    const selected = this.selectedUploadUids();
+    return list.length > 0 && list.every((entry) => selected.has(entry.uid));
+  });
+
+  protected readonly someScannedSelected = computed(() => {
+    const selected = this.selectedUploadUids();
+    return this.scannedUploads().some((entry) => selected.has(entry.uid));
+  });
+
+  protected readonly uploadWizardStep = computed<'preview' | 'uploading' | 'complete'>(() => {
+    const recs = this.s3UploadRecords();
+    if (recs.length === 0) return 'preview';
+    if (this.uploading() || recs.some((r) => r.status === 'queued' || r.status === 'uploading')) {
+      return 'uploading';
+    }
+    return 'complete';
+  });
+
+  protected readonly s3CompletedCount = computed(
+    () => this.s3UploadRecords().filter((r) => r.status === 'uploaded' || r.status === 'submitted').length,
+  );
+
+  protected readonly s3FailedCount = computed(
+    () => this.s3UploadRecords().filter((r) => r.status === 'failed').length,
+  );
+
+  protected readonly s3ReadyForReviewCount = computed(
+    () => this.s3UploadRecords().filter((r) => r.status === 'uploaded').length,
+  );
+
+  protected readonly s3SubmittedCount = computed(
+    () => this.s3UploadRecords().filter((r) => r.status === 'submitted').length,
+  );
+
+  protected readonly s3UploadProgressPercent = computed(() => {
+    const total = this.s3UploadRecords().length;
+    if (total === 0) return 0;
+    const finished = this.s3UploadRecords().filter(
+      (r) => r.status === 'uploaded' || r.status === 'submitted' || r.status === 'failed',
+    ).length;
+    return Math.round((finished / total) * 100);
+  });
+
+  protected readonly selectedS3ReviewCount = computed(() => {
+    const selected = this.selectedS3ReviewUids();
+    return this.s3UploadRecords().filter((r) => r.status === 'uploaded' && selected.has(r.uid)).length;
+  });
+
+  protected readonly allS3ReadySelectedForReview = computed(() => {
+    const ready = this.s3UploadRecords().filter((r) => r.status === 'uploaded');
+    const selected = this.selectedS3ReviewUids();
+    return ready.length > 0 && ready.every((r) => selected.has(r.uid));
+  });
 
   protected readonly accessCount = computed(() => this.project()?.members?.length ?? 0);
 
@@ -2954,7 +3396,14 @@ export class ProjectDetailComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     const files = input.files ? Array.from(input.files) : [];
     input.value = '';
-    void this.runGatekeeperScan(files);
+    this.handlePickedFiles(files, false);
+  }
+
+  protected onFolderSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = input.files ? Array.from(input.files) : [];
+    input.value = '';
+    this.handlePickedFiles(files, true);
   }
 
   protected onDragOver(event: DragEvent): void {
@@ -2969,13 +3418,136 @@ export class ProjectDetailComponent implements OnInit {
   protected onDrop(event: DragEvent): void {
     event.preventDefault();
     this.dragging.set(false);
-    const files = event.dataTransfer?.files ? Array.from(event.dataTransfer.files) : [];
-    void this.runGatekeeperScan(files.filter((f) => f.type.startsWith('image/')));
+    void this.handleDropTransfer(event.dataTransfer);
+  }
+
+  private async handleDropTransfer(dataTransfer: DataTransfer | null): Promise<void> {
+    if (!dataTransfer) return;
+    const extracted = await this.collectDroppedFiles(dataTransfer);
+    this.handlePickedFiles(extracted, true);
+  }
+
+  private handlePickedFiles(rawFiles: File[], fromFolder: boolean): void {
+    const validImages = rawFiles.filter((f) => this.isSupportedImageFile(f));
+    const skipped = rawFiles.length - validImages.length;
+    if (skipped > 0) {
+      this.toast.info(
+        `Queued ${validImages.length} image(s); skipped ${skipped} non-image file(s)${fromFolder ? ' in folder' : ''}.`,
+      );
+    }
+    if (validImages.length === 0 && rawFiles.length > 0) {
+      this.setBanner('No supported image files (PNG, JPG, JPEG, GIF, WEBP) found in selection.', 'danger');
+      return;
+    }
+    void this.runGatekeeperScan(validImages);
+  }
+
+  private isSupportedImageFile(file: File): boolean {
+    if (file.type.startsWith('image/')) return true;
+    const name = file.name.toLowerCase();
+    return ['.png', '.jpg', '.jpeg', '.gif', '.webp'].some((ext) => name.endsWith(ext));
+  }
+
+  private async collectDroppedFiles(dataTransfer: DataTransfer): Promise<File[]> {
+    const items = Array.from(dataTransfer.items ?? []);
+    const entries = items
+      .map((item) => (item as DataTransferItem & { webkitGetAsEntry?: () => FileSystemEntry | null }).webkitGetAsEntry?.())
+      .filter((entry): entry is FileSystemEntry => entry !== null && entry !== undefined);
+
+    if (entries.length === 0) {
+      return Array.from(dataTransfer.files ?? []);
+    }
+
+    const collected: File[] = [];
+    for (const entry of entries) {
+      await this.traverseFileEntry(entry, collected);
+    }
+    return collected;
+  }
+
+  private async traverseFileEntry(entry: FileSystemEntry, out: File[]): Promise<void> {
+    if (entry.isFile) {
+      const fileEntry = entry as FileSystemFileEntry;
+      const file = await new Promise<File | null>((resolve) => {
+        fileEntry.file(
+          (f) => {
+            const rel = entry.fullPath?.replace(/^\/+/, '');
+            if (rel && !(f as File & { webkitRelativePath?: string }).webkitRelativePath) {
+              try {
+                Object.defineProperty(f, 'webkitRelativePath', { value: rel, configurable: true });
+              } catch {
+                // ignore if read-only in strict browser environments
+              }
+            }
+            resolve(f);
+          },
+          () => resolve(null),
+        );
+      });
+      if (file) out.push(file);
+      return;
+    }
+
+    if (entry.isDirectory) {
+      const dirEntry = entry as FileSystemDirectoryEntry;
+      const reader = dirEntry.createReader();
+      let batch: FileSystemEntry[] = [];
+      do {
+        batch = await new Promise<FileSystemEntry[]>((resolve) => {
+          reader.readEntries(
+            (res) => resolve(res),
+            () => resolve([]),
+          );
+        });
+        for (const child of batch) {
+          await this.traverseFileEntry(child, out);
+        }
+      } while (batch.length > 0);
+    }
+  }
+
+  protected relativeFolderPath(file: File): string {
+    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath;
+    if (!rel) return '';
+    const idx = rel.lastIndexOf('/');
+    return idx > 0 ? rel.slice(0, idx) : '';
+  }
+
+  protected isUploadSelected(uid: string): boolean {
+    return this.selectedUploadUids().has(uid);
+  }
+
+  protected toggleUploadSelection(uid: string): void {
+    this.selectedUploadUids.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) {
+        next.delete(uid);
+      } else {
+        next.add(uid);
+      }
+      return next;
+    });
+  }
+
+  protected toggleSelectAllUploads(): void {
+    const list = this.scannedUploads();
+    if (this.allScannedSelected()) {
+      this.selectedUploadUids.set(new Set());
+    } else {
+      this.selectedUploadUids.set(new Set(list.map((entry) => entry.uid)));
+    }
+  }
+
+  protected selectCleanUploads(): void {
+    const clean = this.scannedUploads().filter((entry) => !entry.hasWarnings);
+    this.selectedUploadUids.set(new Set(clean.map((entry) => entry.uid)));
   }
 
   private async runGatekeeperScan(files: File[]): Promise<void> {
+    this.resetS3RecordsOnly();
     this.revokePreviewUrls(this.scannedUploads());
     this.selectedFiles.set(files);
+    this.selectedUploadUids.set(new Set());
     if (files.length === 0) {
       this.scannedUploads.set([]);
       return;
@@ -2996,6 +3568,7 @@ export class ProjectDetailComponent implements OnInit {
     try {
       const scanned = await inspectUploadBatch(files, existingFingerprints);
       this.scannedUploads.set(scanned);
+      this.selectedUploadUids.set(new Set(scanned.map((entry) => entry.uid)));
     } finally {
       this.scanningUploads.set(false);
     }
@@ -3010,6 +3583,26 @@ export class ProjectDetailComponent implements OnInit {
     const next = cur.filter((x) => x.uid !== uid);
     this.scannedUploads.set(next);
     this.selectedFiles.set(next.map((x) => x.file));
+    this.selectedUploadUids.update((prev) => {
+      const copy = new Set(prev);
+      copy.delete(uid);
+      return copy;
+    });
+  }
+
+  protected dropSelectedUploads(): void {
+    const selected = this.selectedUploadUids();
+    if (selected.size === 0) return;
+    const cur = this.scannedUploads();
+    const dropped = cur.filter((x) => selected.has(x.uid));
+    this.revokePreviewUrls(dropped);
+    const kept = cur.filter((x) => !selected.has(x.uid));
+    this.scannedUploads.set(kept);
+    this.selectedFiles.set(kept.map((x) => x.file));
+    this.selectedUploadUids.set(new Set());
+    if (dropped.length > 0) {
+      this.toast.info(`Removed ${dropped.length} selected image(s) from queue.`);
+    }
   }
 
   protected dropFlaggedUploads(): void {
@@ -3019,6 +3612,13 @@ export class ProjectDetailComponent implements OnInit {
     const kept = cur.filter((x) => !x.hasWarnings);
     this.scannedUploads.set(kept);
     this.selectedFiles.set(kept.map((x) => x.file));
+    this.selectedUploadUids.update((prev) => {
+      const next = new Set<string>();
+      for (const entry of kept) {
+        if (prev.has(entry.uid)) next.add(entry.uid);
+      }
+      return next;
+    });
     if (dropped.length > 0) {
       this.toast.info(`Dropped ${dropped.length} flagged image${dropped.length === 1 ? '' : 's'}.`);
     }
@@ -3028,6 +3628,23 @@ export class ProjectDetailComponent implements OnInit {
     this.revokePreviewUrls(this.scannedUploads());
     this.scannedUploads.set([]);
     this.selectedFiles.set([]);
+    this.selectedUploadUids.set(new Set());
+  }
+
+  protected resetUploadSession(): void {
+    this.clearSelectedFiles();
+    this.resetS3RecordsOnly();
+    this.clearBanner();
+  }
+
+  private resetS3RecordsOnly(): void {
+    for (const rec of this.s3UploadRecords()) {
+      if (rec.previewUrl) {
+        URL.revokeObjectURL(rec.previewUrl);
+      }
+    }
+    this.s3UploadRecords.set([]);
+    this.selectedS3ReviewUids.set(new Set());
   }
 
   private revokePreviewUrls(entries: ScannedUploadEntry[]): void {
@@ -3038,40 +3655,203 @@ export class ProjectDetailComponent implements OnInit {
     }
   }
 
-  protected uploadScannedEntries(cleanOnly: boolean): void {
-    const p = this.project();
+  protected startS3Upload(cleanOnly: boolean): void {
     const allEntries = this.scannedUploads();
-    const entries = cleanOnly ? allEntries.filter((x) => !x.hasWarnings) : allEntries;
+    const entries = cleanOnly
+      ? allEntries.filter((x) => !x.hasWarnings)
+      : allEntries.filter((x) => this.selectedUploadUids().has(x.uid));
+    void this.executePerImageS3Upload(entries);
+  }
+
+  private async executePerImageS3Upload(entries: ScannedUploadEntry[]): Promise<void> {
+    const p = this.project();
     if (!p || entries.length === 0) return;
 
-    this.uploading.set(true);
     this.clearBanner();
-    const files = entries.map((x) => x.file);
-    const meta = entries.map((x) => toClientUploadMeta(x));
+    this.uploading.set(true);
 
-    this.contributionsService.uploadData(p.id, files, meta).subscribe({
-      next: (created) => {
-        this.uploading.set(false);
-        this.clearSelectedFiles();
-        this.dataItems.update((prev) => [...created, ...prev]);
+    const initialRecords = entries.map((entry) => ({
+      uid: entry.uid,
+      fileName: entry.file.name,
+      previewUrl: entry.previewUrl,
+      entry,
+      status: 'queued' as const,
+    }));
+    // Clear scannedUploads without revoking preview URLs because s3UploadRecords now owns them.
+    this.scannedUploads.set([]);
+    this.selectedFiles.set([]);
+    this.selectedUploadUids.set(new Set());
+    this.s3UploadRecords.set(initialRecords);
+    this.selectedS3ReviewUids.set(new Set());
 
-        const flaggedServer = created.filter((item) => item.quality_report?.has_warnings);
-        if (flaggedServer.length > 0) {
-          this.setBanner(
-            `Uploaded ${created.length} image(s) to Data Review. ${flaggedServer.length} flagged image(s) were sent with Gatekeeper warnings and comparison evidence for Admin review.`,
-            'info',
+    await this.runS3TransferQueue(p.id, initialRecords.map((r) => r.uid));
+  }
+
+  protected retryFailedS3Uploads(): void {
+    const p = this.project();
+    if (!p || this.uploading()) return;
+    const failedUids = this.s3UploadRecords()
+      .filter((r) => r.status === 'failed')
+      .map((r) => r.uid);
+    if (failedUids.length === 0) return;
+
+    const failedSet = new Set(failedUids);
+    this.s3UploadRecords.update((list) =>
+      list.map((r) => (failedSet.has(r.uid) ? { ...r, status: 'queued', error: undefined } : r)),
+    );
+    this.uploading.set(true);
+    void this.runS3TransferQueue(p.id, failedUids);
+  }
+
+  private async runS3TransferQueue(projectId: string, uidsToUpload: string[]): Promise<void> {
+    const queue = [...uidsToUpload];
+    const workerCount = Math.min(3, queue.length);
+
+    const runWorker = async () => {
+      while (queue.length > 0) {
+        const uid = queue.shift();
+        if (!uid) break;
+        const current = this.s3UploadRecords().find((r) => r.uid === uid);
+        if (!current) continue;
+
+        this.s3UploadRecords.update((list) =>
+          list.map((r) => (r.uid === uid ? { ...r, status: 'uploading', error: undefined } : r)),
+        );
+
+        try {
+          const created = await firstValueFrom(
+            this.contributionsService.uploadData(
+              projectId,
+              [current.entry.file],
+              [toClientUploadMeta(current.entry)],
+              true,
+            ),
           );
-          this.toast.info(`${flaggedServer.length} flagged image(s) forwarded to Admin Data Review.`);
-        } else {
-          this.setBanner(`Uploaded ${created.length} image${created.length === 1 ? '' : 's'} to Data Review.`, 'success');
-          this.toast.success(`Uploaded ${created.length} image${created.length === 1 ? '' : 's'} for Data Review.`);
+          const item = created[0];
+          this.s3UploadRecords.update((list) =>
+            list.map((r) => (r.uid === uid ? { ...r, status: 'uploaded', uploadedItem: item } : r)),
+          );
+          if (item) {
+            this.dataItems.update((prev) => [item, ...prev.filter((x) => x.id !== item.id)]);
+            this.selectedS3ReviewUids.update((prev) => {
+              const next = new Set(prev);
+              next.add(uid);
+              return next;
+            });
+          }
+        } catch (err: unknown) {
+          const apiErr = err as { error?: { message?: string } };
+          const message = apiErr?.error?.message || 'Upload failed';
+          this.s3UploadRecords.update((list) =>
+            list.map((r) => (r.uid === uid ? { ...r, status: 'failed', error: message } : r)),
+          );
         }
+      }
+    };
+
+    try {
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+    } finally {
+      this.uploading.set(false);
+    }
+
+    const okCount = this.s3CompletedCount();
+    const failCount = this.s3FailedCount();
+    if (okCount > 0 && failCount === 0) {
+      this.setBanner(`${okCount} image(s) uploaded to the project. Select them below to proceed to Data Review.`, 'success');
+      this.toast.success(`${okCount} image(s) uploaded to project.`);
+    } else if (failCount > 0) {
+      this.setBanner(`${okCount} uploaded, ${failCount} failed. Retry failed items or proceed with uploaded ones.`, 'danger');
+      this.toast.info(`${okCount} uploaded, ${failCount} failed.`);
+    }
+  }
+
+  protected isS3ItemSelectedForReview(uid: string): boolean {
+    return this.selectedS3ReviewUids().has(uid);
+  }
+
+  protected toggleS3ItemForReview(uid: string): void {
+    this.selectedS3ReviewUids.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(uid)) {
+        next.delete(uid);
+      } else {
+        next.add(uid);
+      }
+      return next;
+    });
+  }
+
+  protected toggleSelectAllS3ForReview(): void {
+    const ready = this.s3UploadRecords().filter((r) => r.status === 'uploaded');
+    if (this.allS3ReadySelectedForReview()) {
+      this.selectedS3ReviewUids.set(new Set());
+    } else {
+      this.selectedS3ReviewUids.set(new Set(ready.map((r) => r.uid)));
+    }
+  }
+
+  protected submitS3ItemsForReview(): void {
+    if (this.submittingReview()) return;
+    const selected = this.selectedS3ReviewUids();
+    const targets = this.s3UploadRecords().filter(
+      (r) => r.status === 'uploaded' && r.uploadedItem && selected.has(r.uid),
+    );
+    const itemIds = targets.map((r) => r.uploadedItem!.id);
+    if (itemIds.length === 0) return;
+
+    this.submittingReview.set(true);
+    this.contributionsService.submitForDataReview(itemIds).subscribe({
+      next: (res) => {
+        const updatedById = new Map(res.items.map((it) => [it.id, it]));
+        const targetUidSet = new Set(targets.map((t) => t.uid));
+        this.s3UploadRecords.update((list) =>
+          list.map((r) =>
+            targetUidSet.has(r.uid)
+              ? {
+                  ...r,
+                  status: 'submitted',
+                  uploadedItem: updatedById.get(r.uploadedItem?.id || '') ?? r.uploadedItem,
+                }
+              : r,
+          ),
+        );
+        this.selectedS3ReviewUids.update((prev) => {
+          const next = new Set(prev);
+          for (const u of targetUidSet) next.delete(u);
+          return next;
+        });
+        this.dataItems.update((prev) =>
+          prev.map((item) => updatedById.get(item.id) ?? item),
+        );
+        this.submittingReview.set(false);
+        this.setBanner(`${res.processed_count} image(s) submitted to Data Review.`, 'success');
+        this.toast.success(`${res.processed_count} image(s) moved to Data Review.`);
       },
       error: (err) => {
-        this.uploading.set(false);
-        const message = err?.error?.message || 'Upload failed.';
+        this.submittingReview.set(false);
+        const message = err?.error?.message || 'Could not submit images for Data Review.';
         this.setBanner(message, 'danger');
-        this.toast.error('Upload failed.');
+        this.toast.error('Submit for review failed.');
+      },
+    });
+  }
+
+  protected submitSingleItemForReview(item: DataItem): void {
+    if (this.submittingReview()) return;
+    this.submittingReview.set(true);
+    this.contributionsService.submitForDataReview([item.id]).subscribe({
+      next: (res) => {
+        const updated = res.items[0];
+        if (updated) {
+          this.dataItems.update((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+        }
+        this.submittingReview.set(false);
+        this.toast.success(`"${item.file_name}" sent to Data Review.`);
+      },
+      error: (err) => {
+        this.submittingReview.set(false);
+        this.toast.error(err?.error?.message || 'Could not submit item for review.');
       },
     });
   }
@@ -3111,6 +3891,8 @@ export class ProjectDetailComponent implements OnInit {
 
   protected compactItemStatus(status: string): string {
     switch (status) {
+      case 'uploaded':
+        return 'Uploaded';
       case 'pending_data_review':
         return 'Data QA';
       case 'pending_annotation_review':
@@ -3168,6 +3950,7 @@ export class ProjectDetailComponent implements OnInit {
       case 'rejected':
       case 'changes_requested':
         return 'danger';
+      case 'uploaded':
       case 'unannotated':
       case 'in_annotation':
         return 'info';
