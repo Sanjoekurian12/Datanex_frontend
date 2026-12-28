@@ -593,6 +593,7 @@ export class MyActivityComponent implements OnInit {
       case 'rejected':
       case 'changes_requested':
         return 'danger';
+      case 'uploaded':
       case 'unannotated':
       case 'in_annotation':
         return 'info';

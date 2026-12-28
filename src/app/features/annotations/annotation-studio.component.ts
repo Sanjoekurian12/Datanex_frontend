@@ -180,6 +180,18 @@ type ActiveEditSession =
           <button type="button" (click)="save(false)" [disabled]="saving()" class="dn-btn dn-btn-secondary">
             @if (saving() && pendingAction() === 'draft') { Saving... } @else { Save draft }
           </button>
+          @if (draftQueueItems().length > 0) {
+            <button
+              type="button"
+              (click)="openBulkSubmitModal()"
+              [disabled]="saving() || bulkSubmitting()"
+              class="dn-btn dn-btn-secondary"
+              title="Select and submit multiple saved drafts for QA review"
+            >
+              <mat-icon class="!text-[16px] !h-4 !w-4">checklist</mat-icon>
+              Bulk submit ({{ draftQueueItems().length }})
+            </button>
+          }
           <button
             type="button"
             (click)="save(true)"
@@ -946,6 +958,82 @@ type ActiveEditSession =
         }
       </dn-modal>
 
+      <dn-modal
+        [open]="bulkSubmitModalOpen()"
+        title="Bulk Submit Annotated Drafts"
+        subtitle="Select annotated images with saved drafts to submit together for Admin QA review."
+        (closed)="bulkSubmitModalOpen.set(false)"
+      >
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--dn-text)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                [checked]="allBulkDraftsSelected()"
+                (change)="toggleSelectAllBulkDrafts()"
+                [disabled]="bulkSubmitting()"
+                class="h-4 w-4 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500"
+              />
+              Select all ({{ draftQueueItems().length }})
+            </label>
+            <span class="dn-chip !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
+              {{ bulkSelectedIds().size }} selected
+            </span>
+          </div>
+
+          <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
+            @for (qItem of draftQueueItems(); track qItem.id) {
+              <label
+                class="flex items-center gap-3 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] p-2.5 cursor-pointer hover:border-indigo-500/40"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="bulkSelectedIds().has(qItem.id)"
+                  (change)="toggleBulkDraftId(qItem.id)"
+                  [disabled]="bulkSubmitting()"
+                  class="h-4 w-4 shrink-0 rounded border-[var(--dn-border)] text-indigo-600 focus:ring-indigo-500"
+                />
+                <img
+                  [src]="api.resolveAssetUrl(qItem.file_url)"
+                  [alt]="qItem.file_name"
+                  class="h-10 w-14 shrink-0 rounded-lg border border-[var(--dn-border)] bg-slate-950 object-cover"
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-xs font-semibold text-[var(--dn-text)]">{{ qItem.file_name }}</p>
+                  <p class="text-[11px] text-[var(--dn-text-muted)]">
+                    {{ qItem.width }}×{{ qItem.height }} · {{ formatStatus(qItem.status) }}
+                  </p>
+                </div>
+              </label>
+            }
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--dn-border)]">
+            <button
+              type="button"
+              (click)="bulkSubmitModalOpen.set(false)"
+              [disabled]="bulkSubmitting()"
+              class="dn-btn dn-btn-secondary !text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              (click)="submitBulkDrafts()"
+              [disabled]="bulkSelectedIds().size === 0 || bulkSubmitting()"
+              class="dn-btn dn-btn-primary !text-xs !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
+            >
+              <mat-icon class="!text-[15px] !h-4 !w-4">send</mat-icon>
+              @if (bulkSubmitting()) {
+                Submitting {{ bulkSelectedIds().size }}...
+              } @else {
+                Submit selected ({{ bulkSelectedIds().size }})
+              }
+            </button>
+          </div>
+        </div>
+      </dn-modal>
+
       <dn-item-timeline-modal
         [itemId]="timelineItemId()"
         (closed)="timelineItemId.set(null)"
@@ -986,6 +1074,9 @@ export class AnnotationStudioComponent implements OnInit {
   protected readonly bannerTone = signal<'info' | 'success' | 'error'>('info');
   protected readonly loadError = signal('');
   protected readonly pendingAction = signal<'draft' | 'submit' | null>(null);
+  protected readonly bulkSubmitModalOpen = signal(false);
+  protected readonly bulkSubmitting = signal(false);
+  protected readonly bulkSelectedIds = signal<Set<string>>(new Set());
   protected readonly timelineItemId = signal<string | null>(null);
   protected readonly guideExpanded = signal(false);
   protected readonly studioPreviewImage = signal<{ image: ProjectReferenceImage; label: string } | null>(null);
@@ -1031,6 +1122,16 @@ export class AnnotationStudioComponent implements OnInit {
   protected readonly prevItem = computed<DataItem | null>(() => {
     const idx = this.currentQueueIndex();
     return idx > 0 ? this.queueItems()[idx - 1] : null;
+  });
+
+  protected readonly draftQueueItems = computed(() =>
+    this.queueItems().filter((item) => item.status === 'in_annotation' || item.status === 'changes_requested'),
+  );
+
+  protected readonly allBulkDraftsSelected = computed(() => {
+    const drafts = this.draftQueueItems();
+    const sel = this.bulkSelectedIds();
+    return drafts.length > 0 && drafts.every((d) => sel.has(d.id));
   });
 
   protected readonly nextItem = computed<DataItem | null>(() => {
@@ -1614,6 +1715,9 @@ export class AnnotationStudioComponent implements OnInit {
             }
           }, 500);
         } else {
+          this.queueItems.update((list) =>
+            list.map((x) => (x.id === updated.data_item.id ? updated.data_item : x)),
+          );
           this.bannerTone.set('success');
           this.bannerMessage.set('Draft annotations saved.');
           this.toast.success('Draft saved.');
@@ -1824,6 +1928,70 @@ export class AnnotationStudioComponent implements OnInit {
       );
       this.replaceAnnotationGeometry(edit.uid, { keypoints: updated });
     }
+  }
+
+  protected openBulkSubmitModal(): void {
+    const drafts = this.draftQueueItems();
+    this.bulkSelectedIds.set(new Set(drafts.map((d) => d.id)));
+    this.bulkSubmitModalOpen.set(true);
+  }
+
+  protected toggleBulkDraftId(itemId: string): void {
+    this.bulkSelectedIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }
+
+  protected toggleSelectAllBulkDrafts(): void {
+    const drafts = this.draftQueueItems();
+    if (this.allBulkDraftsSelected()) {
+      this.bulkSelectedIds.set(new Set());
+    } else {
+      this.bulkSelectedIds.set(new Set(drafts.map((d) => d.id)));
+    }
+  }
+
+  protected submitBulkDrafts(): void {
+    if (this.bulkSubmitting()) return;
+    const selected = this.bulkSelectedIds();
+    const targetIds = this.draftQueueItems()
+      .filter((d) => selected.has(d.id))
+      .map((d) => d.id);
+    if (targetIds.length === 0) return;
+
+    this.bulkSubmitting.set(true);
+    this.annotationsService.bulkSubmitAnnotations(targetIds).subscribe({
+      next: (res) => {
+        const submittedSet = new Set(targetIds);
+        const remaining = this.queueItems().filter((x) => !submittedSet.has(x.id));
+        this.queueItems.set(remaining);
+        this.bulkSubmitting.set(false);
+        this.bulkSubmitModalOpen.set(false);
+        this.bulkSelectedIds.set(new Set());
+        this.toast.success(`Submitted ${res.processed_count} annotated item(s) for QA review.`);
+
+        const currentId = this.workspace()?.data_item.id;
+        const projectId = this.workspace()?.data_item.project_id;
+        if (currentId && submittedSet.has(currentId)) {
+          if (remaining.length > 0) {
+            void this.router.navigate(['/annotations', remaining[0].id]);
+          } else {
+            void this.router.navigate(['/annotations'], projectId ? { queryParams: { projectId } } : undefined);
+          }
+        }
+      },
+      error: (err) => {
+        this.bulkSubmitting.set(false);
+        const apiErr = extractApiError(err);
+        this.toast.error(apiErr.message || 'Could not bulk submit selected drafts.');
+      },
+    });
   }
 
   private replaceAnnotationGeometry(uid: string, geometry: GeometryPayload): void {
