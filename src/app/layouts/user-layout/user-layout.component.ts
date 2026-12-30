@@ -5,7 +5,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { HealthService } from '../../core/services/health.service';
+import { NotificationsService } from '../../core/services/notifications.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { AppNotification } from '../../shared/models/platform.model';
 import { ClickOutsideDirective } from '../../shared/directives/click-outside.directive';
 import { ConfirmModalComponent } from '../../shared/components/confirm-modal/confirm-modal.component';
 import { ProjectUnlockModalComponent } from '../../shared/components/project-unlock-modal/project-unlock-modal.component';
@@ -30,15 +32,127 @@ import { ToastContainerComponent } from '../../shared/components/toast-container
       <dn-project-unlock-modal />
       <dn-confirm-modal />
 
+      @if (notifications.activePopup(); as popup) {
+        <div
+          class="dn-notif-popup dn-slide-up fixed right-3 top-[4.5rem] z-[95] overflow-hidden p-3.5 sm:right-6"
+          role="status"
+          aria-live="polite"
+        >
+          <div class="flex items-start gap-3">
+            <button
+              type="button"
+              (click)="openNotificationItem(popup)"
+              class="flex min-w-0 flex-1 items-start gap-3 text-left"
+            >
+              <span
+                class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                [class]="notificationToneClass(popup.type)"
+              >
+                <mat-icon class="!text-[19px] !h-[19px] !w-[19px]">{{ notificationIcon(popup.type) }}</mat-icon>
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-xs font-semibold text-[var(--dn-text)]">{{ popup.title }}</span>
+                <span class="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-[var(--dn-text-muted)]">
+                  {{ popup.message }}
+                </span>
+                @if (popup.action_url) {
+                  <span class="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-500">
+                    Open details
+                    <mat-icon class="!text-[13px] !h-[13px] !w-[13px]">arrow_forward</mat-icon>
+                  </span>
+                }
+              </span>
+            </button>
+            <button
+              type="button"
+              (click)="notifications.dismissPopup()"
+              class="dn-icon-btn !h-7 !w-7 shrink-0 text-[var(--dn-text-subtle)]"
+              aria-label="Dismiss notification"
+            >
+              <mat-icon class="!text-[16px] !h-4 !w-4">close</mat-icon>
+            </button>
+          </div>
+          <div class="mt-2.5 h-0.5 w-full overflow-hidden rounded-full bg-[var(--dn-border)]">
+            <div class="h-full w-full origin-left bg-indigo-500 animate-[shrink_3s_linear_forwards]"></div>
+          </div>
+        </div>
+      }
+
+      @if (notificationsOpen()) {
+        <div
+          class="dn-notif-popover dn-slide-up fixed right-3 top-[4.25rem] z-[90] overflow-hidden sm:right-6"
+          (dnClickOutside)="notificationsOpen.set(false)"
+        >
+          <div class="flex items-center justify-between gap-2 border-b border-[var(--dn-border)] px-3.5 py-2.5">
+            <div class="flex items-center gap-2">
+              <p class="text-xs font-semibold text-[var(--dn-text)]">Notifications</p>
+              @if (notifications.unreadCount() > 0) {
+                <span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-500">
+                  {{ notifications.unreadCount() }} new
+                </span>
+              }
+            </div>
+            @if (notifications.hasUnread()) {
+              <button
+                type="button"
+                (click)="notifications.markAllRead()"
+                class="text-[11px] font-semibold text-indigo-500 transition-colors hover:text-indigo-400"
+              >
+                Mark all read
+              </button>
+            }
+          </div>
+
+          <div class="max-h-96 overflow-y-auto divide-y divide-[var(--dn-border)]">
+            @if (notifications.notifications().length === 0) {
+              <div class="px-4 py-8 text-center">
+                <mat-icon class="!text-[28px] !h-7 !w-7 text-[var(--dn-text-subtle)]">notifications_none</mat-icon>
+                <p class="mt-2 text-xs font-medium text-[var(--dn-text-muted)]">You are all caught up</p>
+                <p class="mt-0.5 text-[11px] text-[var(--dn-text-subtle)]">
+                </p>
+              </div>
+            } @else {
+              @for (item of notifications.notifications(); track item.id) {
+                <button
+                  type="button"
+                  (click)="openNotificationItem(item)"
+                  class="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--dn-surface-subtle)]"
+                  [class.bg-indigo-500/5]="!item.is_read"
+                >
+                  <span
+                    class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    [class]="notificationToneClass(item.type)"
+                  >
+                    <mat-icon class="!text-[17px] !h-[17px] !w-[17px]">{{ notificationIcon(item.type) }}</mat-icon>
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center justify-between gap-2">
+                      <span class="truncate text-xs font-semibold text-[var(--dn-text)]">{{ item.title }}</span>
+                      <span class="shrink-0 text-[10px] text-[var(--dn-text-subtle)]">{{ formatRelativeTime(item.created_at) }}</span>
+                    </span>
+                    <span class="mt-0.5 line-clamp-2 block text-[11px] leading-relaxed text-[var(--dn-text-muted)]">
+                      {{ item.message }}
+                    </span>
+                  </span>
+                  @if (!item.is_read) {
+                    <span class="mt-2 h-2 w-2 shrink-0 rounded-full bg-indigo-500"></span>
+                  }
+                </button>
+              }
+            }
+          </div>
+        </div>
+      }
+
       @if (mobileMenuOpen()) {
         <div
-          class="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-sm lg:hidden"
+          class="fixed inset-0 z-[60] bg-slate-950/55 backdrop-blur-sm lg:hidden"
           (click)="mobileMenuOpen.set(false)"
         ></div>
       }
 
       <aside
-        class="dn-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(82vw,17.5rem)] shrink-0 flex-col border-r border-[var(--dn-border)] transition-transform duration-200 lg:static lg:w-[17rem] lg:translate-x-0"
+        class="dn-sidebar fixed inset-y-0 left-0 z-[70] flex w-[min(82vw,17.5rem)] shrink-0 flex-col border-r border-[var(--dn-border)] transition-transform duration-200 lg:static lg:w-[17rem] lg:translate-x-0"
         [class.-translate-x-full]="!mobileMenuOpen()"
         [class.translate-x-0]="mobileMenuOpen()"
       >
@@ -163,7 +277,7 @@ import { ToastContainerComponent } from '../../shared/components/toast-container
       </aside>
 
       <div class="flex min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4 border-b border-[var(--dn-border)] bg-[var(--dn-surface)]/90 px-3 backdrop-blur-xl sm:px-6">
+        <header class="sticky top-0 z-40 flex h-14 sm:h-16 items-center justify-between gap-2 sm:gap-4 border-b border-[var(--dn-border)] bg-[var(--dn-surface)]/90 px-3 backdrop-blur-xl sm:px-6">
           <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
@@ -217,10 +331,29 @@ import { ToastContainerComponent } from '../../shared/components/toast-container
               </mat-icon>
             </button>
 
+            <button
+              type="button"
+              (click)="toggleNotifications($event)"
+              class="dn-icon-btn relative !h-9 !w-9"
+              [attr.aria-label]="'Notifications (' + notifications.unreadCount() + ' unread)'"
+              title="Notifications"
+            >
+              <mat-icon class="!text-[19px] !h-[19px] !w-[19px]">
+                {{ notifications.hasUnread() ? 'notifications_active' : 'notifications' }}
+              </mat-icon>
+              @if (notifications.unreadCount() > 0) {
+                <span
+                  class="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white shadow-sm"
+                >
+                  {{ notifications.unreadCount() > 99 ? '99+' : notifications.unreadCount() }}
+                </span>
+              }
+            </button>
+
             <div class="relative" (dnClickOutside)="profileMenuOpen.set(false)">
               <button
                 type="button"
-                (click)="profileMenuOpen.update((v) => !v)"
+                (click)="toggleProfileMenu()"
                 class="flex items-center gap-2 rounded-lg border border-[var(--dn-border)] py-1 pl-1 pr-1.5 sm:py-1.5 sm:pl-1.5 sm:pr-2.5 transition-colors hover:bg-[var(--dn-surface-subtle)]"
               >
                 <span class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-cyan-500 text-[11px] font-bold text-white">
@@ -234,7 +367,7 @@ import { ToastContainerComponent } from '../../shared/components/toast-container
               </button>
 
               @if (profileMenuOpen()) {
-                <div class="dn-card dn-card-elevated dn-slide-up absolute right-0 z-50 mt-2 w-56 p-1.5 text-sm shadow-[var(--dn-shadow-lg)]">
+                <div class="dn-card dn-card-elevated dn-slide-up absolute right-0 z-50 mt-2 w-56 !max-w-none p-1.5 text-sm shadow-[var(--dn-shadow-lg)]">
                   <div class="border-b border-[var(--dn-border)] px-3 py-2">
                     <p class="truncate text-xs font-semibold">{{ auth.currentUser()?.full_name }}</p>
                     <p class="truncate text-[11px] text-[var(--dn-text-muted)]">{{ auth.currentUser()?.email }}</p>
@@ -272,11 +405,13 @@ export class UserLayoutComponent implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
   protected readonly health = inject(HealthService);
+  protected readonly notifications = inject(NotificationsService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly mobileMenuOpen = signal(false);
   protected readonly profileMenuOpen = signal(false);
+  protected readonly notificationsOpen = signal(false);
   protected readonly sectionTitle = signal('Control Center');
 
   private readonly routeTitles: Record<string, string> = {
@@ -325,8 +460,114 @@ export class UserLayoutComponent implements OnInit {
 
   protected signOut(): void {
     this.profileMenuOpen.set(false);
+    this.notificationsOpen.set(false);
     this.auth.signOut();
     void this.router.navigate(['/']);
+  }
+
+  protected toggleNotifications(event: MouseEvent): void {
+    event.stopPropagation();
+    const next = !this.notificationsOpen();
+    this.notificationsOpen.set(next);
+    if (next) {
+      this.profileMenuOpen.set(false);
+      void this.notifications.refresh();
+    }
+  }
+
+  protected toggleProfileMenu(): void {
+    const next = !this.profileMenuOpen();
+    this.profileMenuOpen.set(next);
+    if (next) {
+      this.notificationsOpen.set(false);
+    }
+  }
+
+  protected openNotificationItem(item: AppNotification): void {
+    this.notificationsOpen.set(false);
+    void this.notifications.openNotification(item);
+  }
+
+  protected notificationIcon(type: string): string {
+    switch (type) {
+      case 'batch_assigned':
+        return 'assignment_returned';
+      case 'batch_accepted':
+        return 'task_alt';
+      case 'batch_recalled':
+        return 'assignment_return';
+      case 'annotation_rework':
+        return 'edit_note';
+      case 'admin_annotation_edited':
+        return 'auto_fix_high';
+      case 'annotation_approved':
+      case 'data_approved':
+      case 'project_access_approved':
+      case 'project_access_granted':
+        return 'check_circle';
+      case 'annotation_rejected':
+      case 'data_rejected':
+      case 'project_access_rejected':
+        return 'cancel';
+      case 'annotation_review_pending':
+      case 'data_review_pending':
+        return 'rate_review';
+      case 'project_access_requested':
+        return 'person_add';
+      case 'upload_permission_changed':
+        return 'cloud_off';
+      case 'role_changed':
+        return 'manage_accounts';
+      default:
+        return 'notifications';
+    }
+  }
+
+  protected notificationToneClass(type: string): string {
+    switch (type) {
+      case 'batch_assigned':
+      case 'annotation_review_pending':
+      case 'data_review_pending':
+      case 'project_access_requested':
+        return 'bg-indigo-500/15 text-indigo-500';
+      case 'annotation_rework':
+      case 'admin_annotation_edited':
+      case 'batch_recalled':
+      case 'upload_permission_changed':
+        return 'bg-amber-500/15 text-amber-500';
+      case 'annotation_approved':
+      case 'data_approved':
+      case 'batch_accepted':
+      case 'project_access_approved':
+      case 'project_access_granted':
+        return 'bg-emerald-500/15 text-emerald-500';
+      case 'annotation_rejected':
+      case 'data_rejected':
+      case 'project_access_rejected':
+        return 'bg-rose-500/15 text-rose-500';
+      default:
+        return 'bg-cyan-500/15 text-cyan-500';
+    }
+  }
+
+  protected formatRelativeTime(iso: string): string {
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) {
+      return '';
+    }
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 60) {
+      return 'just now';
+    }
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) {
+      return `${diffMin}m ago`;
+    }
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) {
+      return `${diffHr}h ago`;
+    }
+    return new Date(ms).toLocaleDateString();
   }
 
   private resolveSectionTitle(url: string): string {

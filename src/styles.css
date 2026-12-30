@@ -736,6 +736,21 @@ html {
   100% { background-position: -200% 0; }
 }
 
+@keyframes shrink {
+  0% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+
+.dn-notif-popover,
+.dn-notif-popup {
+  width: 23rem;
+  max-width: calc(100vw - 1.5rem);
+  background-color: var(--dn-surface-raised);
+  border: 1px solid var(--dn-border-strong);
+  border-radius: var(--dn-radius-lg);
+  box-shadow: var(--dn-shadow-lg);
+}
+
 .dn-float-slow { animation: dnFloatSlow 6s ease-in-out infinite; }
 .dn-scan-line { animation: dnScanLine 4.2s ease-in-out infinite alternate; }
 .dn-pulse-ring { animation: dnPulseRing 3s ease-in-out infinite; }
