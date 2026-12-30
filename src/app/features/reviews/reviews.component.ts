@@ -1,5 +1,7 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { forkJoin } from 'rxjs';
 import { ApiClientService } from '../../core/services/api-client.service';
@@ -20,14 +22,27 @@ interface AnnotatorGroup {
   name: string;
   count: number;
   labelCount: number;
+  batchCount: number;
   latestAt: string;
+}
+
+interface ReviewBatchGroup {
+  batchId: string;
+  batchNumber: number;
+  title: string;
+  assignedAt: string;
+  latestAt: string;
+  count: number;
+  labelCount: number;
 }
 
 @Component({
   selector: 'dn-reviews',
   standalone: true,
   imports: [
+    DatePipe,
     FormsModule,
+    RouterLink,
     MatIconModule,
     PageHeaderComponent,
     StatusBadgeComponent,
@@ -47,7 +62,7 @@ interface AnnotatorGroup {
         @if (selectedProjectId()) {
           <button type="button" (click)="goBack()" class="dn-btn dn-btn-secondary">
             <mat-icon class="!text-[16px] !h-4 !w-4">arrow_back</mat-icon>
-            {{ selectedAnnotatorId() ? 'Back to annotators' : 'All projects' }}
+            {{ selectedBatchId() ? 'Back to batches' : selectedAnnotatorId() ? 'Back to annotators' : 'All projects' }}
           </button>
         }
         <button type="button" (click)="loadPending()" [disabled]="loading()" class="dn-btn dn-btn-secondary">
@@ -64,7 +79,7 @@ interface AnnotatorGroup {
           <mat-icon class="!text-[14px] !h-3.5 !w-3.5">chevron_right</mat-icon>
           <button
             type="button"
-            (click)="selectedAnnotatorId.set(null)"
+            (click)="selectProject(proj.id)"
             class="font-medium hover:text-[var(--dn-accent)]"
             [class.text-[var(--dn-text)]]="!selectedAnnotatorId()"
           >
@@ -72,7 +87,18 @@ interface AnnotatorGroup {
           </button>
           @if (selectedAnnotator(); as annotator) {
             <mat-icon class="!text-[14px] !h-3.5 !w-3.5">chevron_right</mat-icon>
-            <span class="font-semibold text-[var(--dn-text)]">{{ annotator.name }}</span>
+            <button
+              type="button"
+              (click)="selectAnnotator(annotator.annotatorId)"
+              class="font-medium hover:text-[var(--dn-accent)]"
+              [class.text-[var(--dn-text)]]="!selectedBatchId()"
+            >
+              {{ annotator.name }}
+            </button>
+          }
+          @if (selectedBatchGroup(); as batch) {
+            <mat-icon class="!text-[14px] !h-3.5 !w-3.5">chevron_right</mat-icon>
+            <span class="font-semibold text-[var(--dn-text)]">{{ batch.title }}</span>
           }
         </nav>
       }
@@ -187,7 +213,7 @@ interface AnnotatorGroup {
               @for (group of annotatorGroups(); track group.annotatorId) {
                 <button
                   type="button"
-                  (click)="selectedAnnotatorId.set(group.annotatorId)"
+                  (click)="selectAnnotator(group.annotatorId)"
                   class="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 text-left transition-colors hover:bg-[var(--dn-surface-subtle)]"
                 >
                   <div class="flex items-center gap-3 min-w-0">
@@ -197,7 +223,7 @@ interface AnnotatorGroup {
                     <div class="min-w-0">
                       <p class="truncate text-sm font-semibold">{{ group.name }}</p>
                       <p class="dn-caption truncate">
-                        {{ group.labelCount }} total label(s) · Latest {{ group.latestAt | relativeTime }}
+                        {{ group.batchCount }} batch(es) · {{ group.labelCount }} total label(s) · Latest {{ group.latestAt | relativeTime }}
                       </p>
                     </div>
                   </div>
@@ -210,13 +236,87 @@ interface AnnotatorGroup {
             </div>
           </div>
         }
+      } @else if (!selectedBatchId()) {
+        @if (annotatorBatches().length === 0) {
+          <dn-empty-state
+            icon="fact_check"
+            title="All annotations reviewed"
+            description="There are no remaining pending annotation reviews for this annotator in the selected project."
+            actionLabel="Back to annotators"
+            (actionClick)="selectAnnotator(null)"
+          />
+        } @else {
+          <div class="dn-card overflow-hidden">
+            <div class="dn-card-header">
+              <div>
+                <h2 class="dn-card-title">Assigned Batches in {{ selectedAnnotator()?.name }}'s Queue</h2>
+                <p class="dn-card-subtitle">Select a batch to review and approve its submitted images separately from other batches.</p>
+              </div>
+              <span class="dn-chip">{{ annotatorBatches().length }} batch(es)</span>
+            </div>
+            <div class="dn-table-wrap !border-0 !rounded-none">
+              <table class="dn-table min-w-[680px]">
+                <thead>
+                  <tr>
+                    <th class="dn-th">Batch</th>
+                    <th class="dn-th">Assigned Date</th>
+                    <th class="dn-th">Last Submitted</th>
+                    <th class="dn-th">Pending QA</th>
+                    <th class="dn-th text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (batch of annotatorBatches(); track batch.batchId) {
+                    <tr class="dn-tr">
+                      <td class="dn-td">
+                        <button
+                          type="button"
+                          (click)="selectBatch(batch.batchId)"
+                          class="text-left text-sm font-semibold text-[var(--dn-text)] hover:text-[var(--dn-accent)] transition-colors"
+                        >
+                          {{ batch.title }}
+                        </button>
+                      </td>
+                      <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                        @if (batch.assignedAt) {
+                          {{ batch.assignedAt | date: 'MMM d, y · h:mm a' }}
+                        } @else {
+                          Direct submission
+                        }
+                      </td>
+                      <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                        {{ batch.latestAt | relativeTime }}
+                      </td>
+                      <td class="dn-td">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <dn-status-badge [label]="batch.count + ' image(s)'" tone="warning" />
+                          <span class="dn-caption dn-data-value">{{ batch.labelCount }} label(s)</span>
+                        </div>
+                      </td>
+                      <td class="dn-td text-right">
+                        <button
+                          type="button"
+                          (click)="selectBatch(batch.batchId)"
+                          class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                        >
+                          Open batch
+                          <mat-icon class="!text-[15px] !h-4 !w-4">arrow_forward</mat-icon>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
       } @else if (scopedItems().length === 0) {
         <dn-empty-state
           icon="fact_check"
-          title="All annotations reviewed"
-          description="There are no remaining pending annotation reviews for this annotator in the selected project."
-          actionLabel="Back to annotators"
-          (actionClick)="selectedAnnotatorId.set(null)"
+          title="All annotations in this batch reviewed"
+          description="There are no remaining pending items in this batch."
+          actionLabel="Back to batches"
+          (actionClick)="selectedBatchId.set(null)"
         />
       } @else {
         <div class="space-y-3">
@@ -427,6 +527,15 @@ interface AnnotatorGroup {
                     <mat-icon class="!text-[15px] !h-4 !w-4">visibility</mat-icon>
                     Inspect
                   </button>
+                  <a
+                    [routerLink]="['/annotations', item.data_item.id]"
+                    [queryParams]="{ returnTo: 'reviews', projectId: selectedProjectId(), annotatorId: selectedAnnotatorId(), batchId: selectedBatchId() }"
+                    class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
+                    title="Edit or refine these annotations in Annotation Studio"
+                  >
+                    <mat-icon class="!text-[15px] !h-4 !w-4">edit</mat-icon>
+                    Edit
+                  </a>
                   <button
                     type="button"
                     (click)="review(item.data_item.id, 'approve')"
@@ -600,6 +709,16 @@ interface AnnotatorGroup {
               </label>
 
               <div class="grid grid-cols-2 gap-2">
+                <a
+                  [routerLink]="['/annotations', item.data_item.id]"
+                  [queryParams]="{ returnTo: 'reviews', projectId: selectedProjectId(), annotatorId: selectedAnnotatorId(), batchId: selectedBatchId() }"
+                  (click)="inspectedItem.set(null)"
+                  class="dn-btn dn-btn-secondary col-span-2"
+                  title="Edit or fix annotations directly in Annotation Studio"
+                >
+                  <mat-icon class="!text-[16px] !h-4 !w-4">edit</mat-icon>
+                  Edit in Studio
+                </a>
                 <button
                   type="button"
                   (click)="review(item.data_item.id, 'approve')"
@@ -652,6 +771,7 @@ interface AnnotatorGroup {
 export class ReviewsComponent implements OnInit {
   private readonly annotationsService = inject(AnnotationsService);
   private readonly projectsService = inject(ProjectsService);
+  private readonly route = inject(ActivatedRoute);
   protected readonly api = inject(ApiClientService);
   private readonly toast = inject(ToastService);
   protected readonly Math = Math;
@@ -661,6 +781,7 @@ export class ReviewsComponent implements OnInit {
   protected readonly items = signal<PendingAnnotationReviewItem[]>([]);
   protected readonly selectedProjectId = signal<string | null>(null);
   protected readonly selectedAnnotatorId = signal<string | null>(null);
+  protected readonly selectedBatchId = signal<string | null>(null);
   protected readonly inspectedItem = signal<PendingAnnotationReviewItem | null>(null);
   protected readonly timelineItemId = signal<string | null>(null);
   protected readonly feedback = signal('');
@@ -694,14 +815,17 @@ export class ReviewsComponent implements OnInit {
   protected readonly annotatorGroups = computed<AnnotatorGroup[]>(() => {
     const pid = this.selectedProjectId();
     if (!pid) return [];
-    const map = new Map<string, AnnotatorGroup>();
+    const map = new Map<string, AnnotatorGroup & { batchKeys: Set<string> }>();
     for (const item of this.items()) {
       if (item.data_item.project_id !== pid) continue;
       const actor = this.resolveAnnotator(item);
+      const batchKey = item.data_item.assignment_batch_id || '__unbatched__';
       const existing = map.get(actor.id);
       if (existing) {
         existing.count++;
         existing.labelCount += item.annotations.length;
+        existing.batchKeys.add(batchKey);
+        existing.batchCount = existing.batchKeys.size;
         if (item.data_item.updated_at > existing.latestAt) existing.latestAt = item.data_item.updated_at;
       } else {
         map.set(actor.id, {
@@ -709,6 +833,8 @@ export class ReviewsComponent implements OnInit {
           name: actor.name,
           count: 1,
           labelCount: item.annotations.length,
+          batchKeys: new Set([batchKey]),
+          batchCount: 1,
           latestAt: item.data_item.updated_at,
         });
       }
@@ -720,11 +846,56 @@ export class ReviewsComponent implements OnInit {
     () => this.annotatorGroups().find((g) => g.annotatorId === this.selectedAnnotatorId()) ?? null,
   );
 
-  protected readonly scopedItems = computed(() => {
+  protected readonly annotatorBatches = computed<ReviewBatchGroup[]>(() => {
     const pid = this.selectedProjectId();
     const aid = this.selectedAnnotatorId();
     if (!pid || !aid) return [];
-    return this.items().filter((i) => i.data_item.project_id === pid && this.resolveAnnotator(i).id === aid);
+    const map = new Map<string, ReviewBatchGroup>();
+    for (const item of this.items()) {
+      if (item.data_item.project_id !== pid || this.resolveAnnotator(item).id !== aid) continue;
+      const batchId = item.data_item.assignment_batch_id || '__unbatched__';
+      const batchNum = item.data_item.assignment_batch_number || (batchId === '__unbatched__' ? 999999 : 0);
+      const title =
+        item.data_item.assignment_batch_title ||
+        (batchId === '__unbatched__' ? 'Direct / Unbatched Submissions' : 'Assigned Batch');
+      const assignedAt = item.data_item.assignment_batch_created_at || item.data_item.assigned_at || '';
+      const existing = map.get(batchId);
+      if (existing) {
+        existing.count++;
+        existing.labelCount += item.annotations.length;
+        if (!existing.assignedAt && assignedAt) existing.assignedAt = assignedAt;
+        if (item.data_item.updated_at > existing.latestAt) existing.latestAt = item.data_item.updated_at;
+      } else {
+        map.set(batchId, {
+          batchId,
+          batchNumber: batchNum,
+          title,
+          assignedAt,
+          latestAt: item.data_item.updated_at,
+          count: 1,
+          labelCount: item.annotations.length,
+        });
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => a.batchNumber - b.batchNumber || a.title.localeCompare(b.title),
+    );
+  });
+
+  protected readonly selectedBatchGroup = computed(
+    () => this.annotatorBatches().find((b) => b.batchId === this.selectedBatchId()) ?? null,
+  );
+
+  protected readonly scopedItems = computed(() => {
+    const pid = this.selectedProjectId();
+    const aid = this.selectedAnnotatorId();
+    const bid = this.selectedBatchId();
+    if (!pid || !aid || !bid) return [];
+    return this.items().filter((i) => {
+      if (i.data_item.project_id !== pid || this.resolveAnnotator(i).id !== aid) return false;
+      const itemBatch = i.data_item.assignment_batch_id || '__unbatched__';
+      return itemBatch === bid;
+    });
   });
 
   protected readonly selectedCount = computed(() => {
@@ -744,6 +915,18 @@ export class ReviewsComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    const pid = this.route.snapshot.queryParamMap.get('projectId');
+    const aid = this.route.snapshot.queryParamMap.get('annotatorId');
+    const bid = this.route.snapshot.queryParamMap.get('batchId');
+    if (pid) {
+      this.selectedProjectId.set(pid);
+    }
+    if (aid) {
+      this.selectedAnnotatorId.set(aid);
+    }
+    if (bid) {
+      this.selectedBatchId.set(bid);
+    }
     this.loadPending();
   }
 
@@ -769,10 +952,23 @@ export class ReviewsComponent implements OnInit {
   protected selectProject(projectId: string): void {
     this.selectedProjectId.set(projectId);
     this.selectedAnnotatorId.set(null);
+    this.selectedBatchId.set(null);
+    this.selectedIds.set(new Set());
+  }
+
+  protected selectAnnotator(annotatorId: string | null): void {
+    this.selectedAnnotatorId.set(annotatorId);
+    this.selectedBatchId.set(null);
+    this.selectedIds.set(new Set());
+  }
+
+  protected selectBatch(batchId: string): void {
+    this.selectedBatchId.set(batchId);
     this.selectedIds.set(new Set());
   }
 
   protected clearSelection(): void {
+    this.selectedBatchId.set(null);
     this.selectedAnnotatorId.set(null);
     this.selectedProjectId.set(null);
     this.selectedIds.set(new Set());
@@ -780,7 +976,9 @@ export class ReviewsComponent implements OnInit {
 
   protected goBack(): void {
     this.selectedIds.set(new Set());
-    if (this.selectedAnnotatorId()) {
+    if (this.selectedBatchId()) {
+      this.selectedBatchId.set(null);
+    } else if (this.selectedAnnotatorId()) {
       this.selectedAnnotatorId.set(null);
     } else {
       this.selectedProjectId.set(null);

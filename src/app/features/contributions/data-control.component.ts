@@ -634,7 +634,7 @@ export class DataControlComponent implements OnInit {
   }
 
   protected canAnnotate(item: DataItem): boolean {
-    return item.status === 'unannotated' || item.status === 'in_annotation' || item.status === 'changes_requested';
+    return item.status !== 'uploaded' && item.status !== 'pending_data_review' && item.status !== 'rejected';
   }
 
   protected deleteItem(item: DataItem): void {

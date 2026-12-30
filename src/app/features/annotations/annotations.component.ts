@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -24,6 +25,7 @@ import { AnnotationsService } from './annotations.service';
   selector: 'dn-annotations-queue',
   standalone: true,
   imports: [
+    DatePipe,
     FormsModule,
     RouterLink,
     MatIconModule,
@@ -202,28 +204,43 @@ import { AnnotationsService } from './annotations.service';
             </label>
           </div>
 
-          @if (!auth.isAdmin() && (acceptedProjectBatches().length > 0 || scopedPendingBatches().length > 0)) {
+          @if (!auth.isAdmin() && !selectedBatchId()) {
             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dn-border)] pt-3">
-              <div class="flex flex-wrap items-center gap-1.5">
+              <p class="dn-caption">
+                Each assigned batch is kept separate so images from different assignments never mix. Select a batch below to view and annotate its images.
+              </p>
+              @if (scopedPendingBatches().length > 0) {
                 <button
                   type="button"
-                  (click)="selectedBatchFilter.set('all')"
-                  class="dn-btn !px-2.5 !py-1 !text-xs"
-                  [class.dn-btn-primary]="selectedBatchFilter() === 'all'"
-                  [class.dn-btn-secondary]="selectedBatchFilter() !== 'all'"
+                  (click)="batchPopupOpen.set(true)"
+                  class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs !bg-amber-600 !border-amber-600 hover:!bg-amber-500"
                 >
-                  All Accepted ({{ items().length }})
+                  <mat-icon class="!text-[15px] !h-4 !w-4">move_to_inbox</mat-icon>
+                  Accept {{ scopedPendingBatches().length }} incoming batch(es)
                 </button>
-                @for (b of acceptedProjectBatches(); track b.id) {
-                  <button
-                    type="button"
-                    (click)="selectedBatchFilter.set(b.id)"
-                    class="dn-btn !px-2.5 !py-1 !text-xs"
-                    [class.dn-btn-primary]="selectedBatchFilter() === b.id"
-                    [class.dn-btn-secondary]="selectedBatchFilter() !== b.id"
-                  >
-                    {{ b.title }} ({{ b.unannotated_count + b.in_annotation_count + b.changes_requested_count }}/{{ b.item_count }})
-                  </button>
+              }
+            </div>
+          } @else if (!auth.isAdmin() && selectedBatchId()) {
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--dn-border)] pt-3">
+              <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  (click)="clearBatchSelection()"
+                  class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-xs"
+                >
+                  <mat-icon class="!text-[15px] !h-4 !w-4">arrow_back</mat-icon>
+                  All batches
+                </button>
+                @if (selectedBatchRecord(); as batch) {
+                  <span class="dn-code !font-bold !text-indigo-600 dark:!text-indigo-300">{{ batch.title }}</span>
+                  <span class="text-xs text-[var(--dn-text-muted)]">
+                    Assigned {{ batch.created_at | date: 'MMM d, y · h:mm a' }}
+                    @if (batch.notes) {
+                      · {{ batch.notes }}
+                    }
+                  </span>
+                } @else {
+                  <span class="dn-code !font-bold">Direct Assignments</span>
                 }
               </div>
 
@@ -235,6 +252,29 @@ import { AnnotationsService } from './annotations.service';
                 >
                   <mat-icon class="!text-[15px] !h-4 !w-4">move_to_inbox</mat-icon>
                   Accept {{ scopedPendingBatches().length }} incoming batch(es)
+                </button>
+              }
+            </div>
+          } @else if (auth.isAdmin() && acceptedProjectBatches().length > 0) {
+            <div class="flex flex-wrap items-center gap-1.5 border-t border-[var(--dn-border)] pt-3">
+              <button
+                type="button"
+                (click)="selectBatch('')"
+                class="dn-btn !px-2.5 !py-1 !text-xs"
+                [class.dn-btn-primary]="!selectedBatchId()"
+                [class.dn-btn-secondary]="!!selectedBatchId()"
+              >
+                All Items ({{ items().length }})
+              </button>
+              @for (b of acceptedProjectBatches(); track b.id) {
+                <button
+                  type="button"
+                  (click)="selectBatch(b.id)"
+                  class="dn-btn !px-2.5 !py-1 !text-xs"
+                  [class.dn-btn-primary]="selectedBatchId() === b.id"
+                  [class.dn-btn-secondary]="selectedBatchId() !== b.id"
+                >
+                  {{ b.title }} ({{ b.unannotated_count + b.in_annotation_count + b.changes_requested_count }}/{{ b.item_count }})
                 </button>
               }
             </div>
@@ -251,7 +291,7 @@ import { AnnotationsService } from './annotations.service';
               (actionClick)="unlockSelectedProject()"
             />
           } @else if (itemsLoading()) {
-            <dn-loading-skeleton [count]="5" gridClass="grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5" />
+            <dn-loading-skeleton [count]="5" gridClass="grid-cols-1" />
           } @else if (itemsError()) {
             <dn-empty-state
               icon="error"
@@ -260,6 +300,110 @@ import { AnnotationsService } from './annotations.service';
               actionLabel="Retry"
               (actionClick)="refresh()"
             />
+          } @else if (!auth.isAdmin() && !selectedBatchId()) {
+            <!-- Collaborator Step 2A: Separated Assigned Batches Table -->
+            @if (collaboratorBatchRows().length === 0) {
+              @if (scopedPendingBatches().length > 0) {
+                <dn-empty-state
+                  icon="move_to_inbox"
+                  [title]="scopedPendingBatches().length + ' assigned batch(es) waiting for your acceptance'"
+                  description="Review and accept the assigned batch popup to unlock those images and start annotating."
+                  actionLabel="Review & Accept Batch"
+                  (actionClick)="batchPopupOpen.set(true)"
+                />
+              } @else {
+                <dn-empty-state
+                  icon="inventory_2"
+                  title="No accepted batches in this project"
+                  description="You have no accepted assigned batches here yet. Any new batch assigned by your admin will appear for acceptance."
+                />
+              }
+            } @else {
+              <div class="dn-card overflow-hidden">
+                <div class="dn-card-header">
+                  <div>
+                    <h2 class="dn-card-title">Assigned Batches</h2>
+                    <p class="dn-card-subtitle">Click a batch to open and annotate only the images inside that batch.</p>
+                  </div>
+                  <span class="dn-chip">{{ collaboratorBatchRows().length }} batch(es)</span>
+                </div>
+                <div class="dn-table-wrap !border-0 !rounded-none">
+                  <table class="dn-table min-w-[740px]">
+                    <thead>
+                      <tr>
+                        <th class="dn-th">Batch</th>
+                        <th class="dn-th">Assigned Date</th>
+                        <th class="dn-th">Queue Progress</th>
+                        <th class="dn-th">Status</th>
+                        <th class="dn-th text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of collaboratorBatchRows(); track row.id) {
+                        <tr class="dn-tr">
+                          <td class="dn-td max-w-[320px]">
+                            <div class="space-y-1.5">
+                              <div class="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  (click)="selectBatch(row.id)"
+                                  class="text-left text-sm font-semibold text-[var(--dn-text)] hover:text-[var(--dn-accent)] transition-colors"
+                                >
+                                  {{ row.title }}
+                                </button>
+                                @if (row.notes) {
+                                  <span class="dn-caption truncate max-w-[200px]" [title]="row.notes">· {{ row.notes }}</span>
+                                }
+                              </div>
+                              @if (row.sampleUrls.length > 0) {
+                                <div class="flex items-center gap-1">
+                                  @for (thumb of row.sampleUrls.slice(0, 4); track thumb) {
+                                    <img
+                                      [src]="api.resolveAssetUrl(thumb)"
+                                      alt=""
+                                      class="h-8 w-10 rounded border border-[var(--dn-border)] object-cover bg-slate-950"
+                                      loading="lazy"
+                                    />
+                                  }
+                                </div>
+                              }
+                            </div>
+                          </td>
+                          <td class="dn-td text-xs text-[var(--dn-text-muted)]">
+                            @if (row.createdAt) {
+                              <span class="block font-medium text-[var(--dn-text)]">{{ row.createdAt | date: 'MMM d, y · h:mm a' }}</span>
+                              <span class="text-[11px]">{{ row.createdAt | relativeTime }}</span>
+                            } @else {
+                              <span>—</span>
+                            }
+                          </td>
+                          <td class="dn-td text-xs">
+                            <span class="font-semibold text-[var(--dn-text)]">{{ row.remainingCount }}</span>
+                            <span class="text-[var(--dn-text-muted)]"> remaining of {{ row.totalCount }} image{{ row.totalCount === 1 ? '' : 's' }}</span>
+                          </td>
+                          <td class="dn-td">
+                            <dn-status-badge
+                              [label]="row.remainingCount === 0 ? 'Submitted / Completed' : row.remainingCount + ' ready'"
+                              [tone]="row.remainingCount === 0 ? 'success' : 'info'"
+                            />
+                          </td>
+                          <td class="dn-td text-right">
+                            <button
+                              type="button"
+                              (click)="selectBatch(row.id)"
+                              class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
+                            >
+                              Open batch
+                              <mat-icon class="!text-[15px] !h-4 !w-4">arrow_forward</mat-icon>
+                            </button>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
           } @else if (filteredItems().length === 0) {
             @if (!auth.isAdmin() && scopedPendingBatches().length > 0) {
               <dn-empty-state
@@ -276,10 +420,10 @@ import { AnnotationsService } from './annotations.service';
                 [description]="
                   auth.isAdmin()
                     ? 'Upload images to this project or approve uploads in Data Review to populate the queue.'
-                    : 'You have no accepted assigned images waiting right now. New batches assigned by an admin will pop up here.'
+                    : 'All images in this batch have already been submitted for QA review.'
                 "
-                [actionLabel]="auth.isAdmin() ? 'Open data review' : ''"
-                (actionClick)="goToDataReview()"
+                [actionLabel]="auth.isAdmin() ? 'Open data review' : 'Back to all batches'"
+                (actionClick)="auth.isAdmin() ? goToDataReview() : clearBatchSelection()"
               />
             }
           } @else {
@@ -459,6 +603,7 @@ import { AnnotationsService } from './annotations.service';
                             </button>
                             <a
                               [routerLink]="['/annotations', item.id]"
+                              [queryParams]="studioQueryParams()"
                               class="dn-btn dn-btn-primary !px-3 !py-1.5 !text-xs"
                             >
                               <mat-icon class="!text-[15px] !h-4 !w-4">draw</mat-icon>
@@ -535,6 +680,7 @@ import { AnnotationsService } from './annotations.service';
               </button>
               <a
                 [routerLink]="['/annotations', item.id]"
+                [queryParams]="studioQueryParams()"
                 (click)="previewItem.set(null)"
                 class="dn-btn dn-btn-primary"
               >
@@ -654,7 +800,7 @@ export class AnnotationsComponent implements OnInit {
   protected readonly myBatches = signal<AnnotationBatch[]>([]);
   protected readonly batchPopupOpen = signal(false);
   protected readonly acceptingBatchId = signal<string | null>(null);
-  protected readonly selectedBatchFilter = signal<string>('all');
+  protected readonly selectedBatchId = signal<string>('');
   protected readonly projectsError = signal('');
   protected readonly itemsError = signal('');
   protected readonly deletingId = signal<string | null>(null);
@@ -679,10 +825,60 @@ export class AnnotationsComponent implements OnInit {
     return this.myBatches().filter((b) => b.project_id === pid && b.status !== 'pending_acceptance');
   });
 
+  protected readonly selectedBatchRecord = computed(() => {
+    const bid = this.selectedBatchId();
+    return this.acceptedProjectBatches().find((b) => b.id === bid) ?? null;
+  });
+
+  protected readonly collaboratorBatchRows = computed(() => {
+    const queue = this.items();
+    const batches = this.acceptedProjectBatches();
+    const rows = batches.map((b) => {
+      const matchingItems = queue.filter((x) => x.assignment_batch_id === b.id);
+      const liveRemaining = matchingItems.length;
+      const sampleUrls =
+        b.sample_items?.length > 0
+          ? b.sample_items.map((s) => s.file_url)
+          : matchingItems.slice(0, 4).map((x) => x.file_url);
+      return {
+        id: b.id,
+        title: b.title,
+        batchNumber: b.batch_number,
+        notes: b.notes || '',
+        createdAt: b.created_at,
+        remainingCount: liveRemaining,
+        totalCount: b.item_count,
+        sampleUrls,
+      };
+    });
+
+    const unbatched = queue.filter((x) => !x.assignment_batch_id);
+    if (unbatched.length > 0) {
+      rows.push({
+        id: '__unbatched__',
+        title: 'Direct Assignments',
+        batchNumber: 999999,
+        notes: 'Images assigned directly outside a numbered batch',
+        createdAt: unbatched[0]?.assigned_at || unbatched[0]?.created_at || '',
+        remainingCount: unbatched.length,
+        totalCount: unbatched.length,
+        sampleUrls: unbatched.slice(0, 4).map((x) => x.file_url),
+      });
+    }
+
+    return rows.sort((a, b) => a.batchNumber - b.batchNumber);
+  });
+
   protected readonly filteredItems = computed(() => {
-    const bf = this.selectedBatchFilter();
+    const bid = this.selectedBatchId();
     const list = this.items();
-    return bf === 'all' ? list : list.filter((x) => x.assignment_batch_id === bf);
+    if (!bid) {
+      return this.auth.isAdmin() ? list : [];
+    }
+    if (bid === '__unbatched__') {
+      return list.filter((x) => !x.assignment_batch_id);
+    }
+    return list.filter((x) => x.assignment_batch_id === bid);
   });
 
   protected readonly draftReadyIds = computed(() =>
@@ -709,8 +905,12 @@ export class AnnotationsComponent implements OnInit {
 
   ngOnInit(): void {
     const queryProjId = this.route.snapshot.queryParamMap.get('projectId') ?? '';
+    const queryBatchId = this.route.snapshot.queryParamMap.get('batchId') ?? '';
     if (queryProjId) {
       this.selectedProjectId.set(queryProjId);
+    }
+    if (queryBatchId) {
+      this.selectedBatchId.set(queryBatchId);
     }
     this.loadProjects();
     if (!this.auth.isAdmin()) {
@@ -748,15 +948,36 @@ export class AnnotationsComponent implements OnInit {
 
   protected clearProjectSelection(): void {
     this.selectedProjectId.set('');
+    this.selectedBatchId.set('');
     this.items.set([]);
     this.selectedIds.set(new Set());
     this.bulkFeedback.set('');
     this.itemsError.set('');
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { projectId: null },
+      queryParams: { projectId: null, batchId: null },
       queryParamsHandling: 'merge',
     });
+  }
+
+  protected selectBatch(batchId: string): void {
+    this.selectedBatchId.set(batchId);
+    this.selectedIds.set(new Set());
+    this.bulkFeedback.set('');
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { batchId: batchId || null },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  protected clearBatchSelection(): void {
+    this.selectBatch('');
+  }
+
+  protected studioQueryParams(): Record<string, string> | undefined {
+    const bid = this.selectedBatchId();
+    return bid ? { batchId: bid } : undefined;
   }
 
   protected selectedProject(): Project | null {
@@ -775,12 +996,15 @@ export class AnnotationsComponent implements OnInit {
     this.activateProjectQueue(proj.id);
   }
 
-  private activateProjectQueue(projectId: string): void {
+  private activateProjectQueue(projectId: string, preserveBatch = false): void {
     this.selectedProjectId.set(projectId);
-    this.selectedBatchFilter.set('all');
+    if (!preserveBatch) {
+      this.selectedBatchId.set('');
+    }
+    this.selectedIds.set(new Set());
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { projectId },
+      queryParams: { projectId, batchId: preserveBatch && this.selectedBatchId() ? this.selectedBatchId() : null },
       queryParamsHandling: 'merge',
     });
     this.loadItems(projectId);
@@ -837,8 +1061,8 @@ export class AnnotationsComponent implements OnInit {
         if (this.pendingBatches().length === 0) {
           this.batchPopupOpen.set(false);
         }
-        this.selectedBatchFilter.set(accepted.id);
-        this.activateProjectQueue(accepted.project_id);
+        this.selectedBatchId.set(accepted.id);
+        this.activateProjectQueue(accepted.project_id, true);
       },
       error: (err) => {
         this.acceptingBatchId.set(null);

@@ -169,40 +169,71 @@ type ActiveEditSession =
           [title]="ws.data_item.file_name"
           [subtitle]="'Mode: ' + formatMode(activeMode()) + ' · Image ' + ws.data_item.width + '×' + ws.data_item.height + ' · ' + workingAnnotations().length + ' label(s)'"
         >
+        @if (returnTo() === 'reviews') {
           <button
             type="button"
-            (click)="timelineItemId.set(ws.data_item.id)"
+            (click)="backToReviewQueue()"
             class="dn-btn dn-btn-secondary"
-            title="View lifecycle timeline up to current stage"
           >
-            <mat-icon class="!text-[16px] !h-4 !w-4">history</mat-icon>
-            Timeline
+            <mat-icon class="!text-[16px] !h-4 !w-4">arrow_back</mat-icon>
+            Back to Review
           </button>
-          <button type="button" (click)="save(false)" [disabled]="saving()" class="dn-btn dn-btn-secondary">
-            @if (saving() && pendingAction() === 'draft') { Saving... } @else { Save draft }
-          </button>
-          @if (draftQueueItems().length > 0) {
-            <button
-              type="button"
-              (click)="openBulkSubmitModal()"
-              [disabled]="saving() || bulkSubmitting()"
-              class="dn-btn dn-btn-secondary"
-              title="Select and submit multiple saved drafts for QA review"
-            >
-              <mat-icon class="!text-[16px] !h-4 !w-4">checklist</mat-icon>
-              Bulk submit ({{ draftQueueItems().length }})
-            </button>
-          }
+        }
+        <button
+          type="button"
+          (click)="timelineItemId.set(ws.data_item.id)"
+          class="dn-btn dn-btn-secondary"
+          title="View lifecycle timeline up to current stage"
+        >
+          <mat-icon class="!text-[16px] !h-4 !w-4">history</mat-icon>
+          Timeline
+        </button>
+        <button type="button" (click)="save(false)" [disabled]="saving()" class="dn-btn dn-btn-secondary">
+          @if (saving() && pendingAction() === 'draft') { Saving... } @else { Save draft }
+        </button>
+        @if (draftQueueItems().length > 0) {
           <button
             type="button"
-            (click)="save(true)"
-            [disabled]="saving()"
-            class="dn-btn dn-btn-primary !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
+            (click)="openBulkSubmitModal()"
+            [disabled]="saving() || bulkSubmitting()"
+            class="dn-btn dn-btn-secondary"
+            title="Select and submit multiple saved drafts for QA review"
           >
-            <mat-icon class="!text-[16px] !h-4 !w-4">send</mat-icon>
-            @if (saving() && pendingAction() === 'submit') { Submitting... } @else { Submit for review }
+            <mat-icon class="!text-[16px] !h-4 !w-4">checklist</mat-icon>
+            Bulk submit ({{ draftQueueItems().length }})
           </button>
-        </dn-page-header>
+        }
+        <button
+          type="button"
+          (click)="save(true)"
+          [disabled]="saving()"
+          class="dn-btn dn-btn-primary !bg-emerald-600 !border-emerald-600 hover:!bg-emerald-500"
+        >
+          <mat-icon class="!text-[16px] !h-4 !w-4">send</mat-icon>
+          @if (saving() && pendingAction() === 'submit') { Submitting... } @else { Submit for review }
+        </button>
+        @if (auth.isAdmin()) {
+          <button
+            type="button"
+            (click)="save(false, true)"
+            [disabled]="saving()"
+            class="dn-btn dn-btn-primary"
+            title="Save edited labels and approve directly into dataset"
+          >
+            <mat-icon class="!text-[16px] !h-4 !w-4">verified</mat-icon>
+            @if (saving() && pendingAction() === 'approve') { Approving... } @else { Save &amp; Approve }
+          </button>
+        }
+      </dn-page-header>
+
+      @if (editingCollaboratorAnnotations()) {
+        <div class="mb-4 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-3 text-xs sm:text-sm text-violet-800 dark:text-violet-200 flex items-center gap-2">
+          <mat-icon class="!text-[18px] !h-[18px] !w-[18px] shrink-0">admin_panel_settings</mat-icon>
+          <span>
+            Editing annotations submitted by <strong>{{ ws.data_item.annotated_by_name }}</strong>. Any edits you save or approve are logged with your attribution in the Image Timeline and User Activity.
+          </span>
+        </div>
+      }
 
         @if (ws.data_item.annotation_review_note) {
           <div class="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
@@ -1075,7 +1106,11 @@ export class AnnotationStudioComponent implements OnInit {
   protected readonly bannerMessage = signal('');
   protected readonly bannerTone = signal<'info' | 'success' | 'error'>('info');
   protected readonly loadError = signal('');
-  protected readonly pendingAction = signal<'draft' | 'submit' | null>(null);
+  protected readonly pendingAction = signal<'draft' | 'submit' | 'approve' | null>(null);
+  protected readonly returnTo = signal<string | null>(null);
+  protected readonly returnProjectId = signal<string | null>(null);
+  protected readonly returnAnnotatorId = signal<string | null>(null);
+  protected readonly studioBatchId = signal<string | null>(null);
   protected readonly bulkSubmitModalOpen = signal(false);
   protected readonly bulkSubmitting = signal(false);
   protected readonly bulkSelectedIds = signal<Set<string>>(new Set());
@@ -1103,6 +1138,19 @@ export class AnnotationStudioComponent implements OnInit {
   protected readonly selectedAnnotation = computed(
     () => this.workingAnnotations().find((a) => a.uid === this.selectedAnnUid()) ?? null,
   );
+
+  protected readonly editingCollaboratorAnnotations = computed(() => {
+    const ws = this.workspace();
+    const curUser = this.auth.currentUser();
+    return Boolean(
+      ws &&
+        curUser &&
+        this.auth.isAdmin() &&
+        ws.data_item.annotated_by_id &&
+        ws.data_item.annotated_by_id !== curUser.id &&
+        ws.data_item.annotated_by_name,
+    );
+  });
 
   protected readonly hasGuideContent = computed(() => {
     const ws = this.workspace();
@@ -1164,6 +1212,12 @@ export class AnnotationStudioComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
+      this.returnTo.set(qp.get('returnTo'));
+      this.returnProjectId.set(qp.get('projectId'));
+      this.returnAnnotatorId.set(qp.get('annotatorId'));
+      this.studioBatchId.set(qp.get('batchId'));
+    });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const nextId = params.get('itemId') ?? '';
       if (!nextId || nextId === this.itemId) return;
@@ -1255,7 +1309,7 @@ export class AnnotationStudioComponent implements OnInit {
     if (!prev || this.saving()) return;
     const savedOk = await this.ensureDraftSaved();
     if (!savedOk) return;
-    void this.router.navigate(['/annotations', prev.id]);
+    void this.router.navigate(['/annotations', prev.id], this.studioNavExtras());
   }
 
   protected async goToNextImage(): Promise<void> {
@@ -1263,7 +1317,7 @@ export class AnnotationStudioComponent implements OnInit {
     if (!next || this.saving()) return;
     const savedOk = await this.ensureDraftSaved();
     if (!savedOk) return;
-    void this.router.navigate(['/annotations', next.id]);
+    void this.router.navigate(['/annotations', next.id], this.studioNavExtras());
   }
 
   protected async goBackToQueue(): Promise<void> {
@@ -1271,7 +1325,19 @@ export class AnnotationStudioComponent implements OnInit {
     const savedOk = await this.ensureDraftSaved();
     if (!savedOk) return;
     const projectId = this.workspace()?.data_item?.project_id;
-    void this.router.navigate(['/annotations'], projectId ? { queryParams: { projectId } } : undefined);
+    const qp: Record<string, string> = {};
+    if (projectId) qp['projectId'] = projectId;
+    if (this.studioBatchId()) qp['batchId'] = this.studioBatchId()!;
+    void this.router.navigate(['/annotations'], Object.keys(qp).length > 0 ? { queryParams: qp } : undefined);
+  }
+
+  private studioNavExtras(): { queryParams: Record<string, string> } | undefined {
+    const qp: Record<string, string> = {};
+    if (this.studioBatchId()) qp['batchId'] = this.studioBatchId()!;
+    if (this.returnTo()) qp['returnTo'] = this.returnTo()!;
+    if (this.returnProjectId()) qp['projectId'] = this.returnProjectId()!;
+    if (this.returnAnnotatorId()) qp['annotatorId'] = this.returnAnnotatorId()!;
+    return Object.keys(qp).length > 0 ? { queryParams: qp } : undefined;
   }
 
   async ensureDraftSaved(): Promise<boolean> {
@@ -1374,16 +1440,23 @@ export class AnnotationStudioComponent implements OnInit {
   private loadProjectQueue(currentItem: DataItem): void {
     const projectId = currentItem.project_id;
     if (!projectId) return;
-    if (this.loadedQueueProjectId === projectId && this.queueItems().some((x) => x.id === currentItem.id)) {
+    const batchId = this.studioBatchId();
+    const cacheKey = `${projectId}:${batchId || 'all'}`;
+    if (this.loadedQueueProjectId === cacheKey && this.queueItems().some((x) => x.id === currentItem.id)) {
       return;
     }
     this.contributionsService
       .listProjectData(projectId, 'unannotated,in_annotation,changes_requested')
       .subscribe({
         next: (list) => {
-          this.loadedQueueProjectId = projectId;
-          const hasCurrent = list.some((x) => x.id === currentItem.id);
-          this.queueItems.set(hasCurrent ? list : [currentItem, ...list]);
+          this.loadedQueueProjectId = cacheKey;
+          const scoped = batchId
+            ? list.filter((x) =>
+                batchId === '__unbatched__' ? !x.assignment_batch_id : x.assignment_batch_id === batchId,
+              )
+            : list;
+          const hasCurrent = scoped.some((x) => x.id === currentItem.id);
+          this.queueItems.set(hasCurrent ? scoped : [currentItem, ...scoped]);
         },
         error: () => {
           if (this.queueItems().length === 0) {
@@ -1784,7 +1857,15 @@ export class AnnotationStudioComponent implements OnInit {
     }
   }
 
-  protected save(submit: boolean): void {
+  protected backToReviewQueue(): void {
+    const queryParams: Record<string, string> = {};
+    if (this.returnProjectId()) queryParams['projectId'] = this.returnProjectId()!;
+    if (this.returnAnnotatorId()) queryParams['annotatorId'] = this.returnAnnotatorId()!;
+    if (this.studioBatchId()) queryParams['batchId'] = this.studioBatchId()!;
+    void this.router.navigate(['/reviews'], Object.keys(queryParams).length > 0 ? { queryParams } : undefined);
+  }
+
+  protected save(submit: boolean, approve = false): void {
     if (this.saving()) return;
     if (this.draftPolygon().length >= 3) {
       this.finishPolygon();
@@ -1804,9 +1885,9 @@ export class AnnotationStudioComponent implements OnInit {
     }));
 
     this.saving.set(true);
-    this.pendingAction.set(submit ? 'submit' : 'draft');
+    this.pendingAction.set(approve ? 'approve' : submit ? 'submit' : 'draft');
     this.bannerMessage.set('');
-    this.annotationsService.saveAnnotations(ws.data_item.id, submit, payload).subscribe({
+    this.annotationsService.saveAnnotations(ws.data_item.id, submit, payload, approve).subscribe({
       next: (updated) => {
         this.saving.set(false);
         this.pendingAction.set(null);
@@ -1822,7 +1903,15 @@ export class AnnotationStudioComponent implements OnInit {
         }));
         this.workingAnnotations.set(mapped);
         this.lastSavedSnapshot.set(this.serializeSnapshot(mapped));
-        if (submit) {
+        if (approve) {
+          this.queueItems.update((list) => list.filter((x) => x.id !== updated.data_item.id));
+          this.bannerTone.set('success');
+          this.bannerMessage.set('Annotations saved and approved for dataset.');
+          this.toast.success('Annotations saved and approved.');
+          if (this.returnTo() === 'reviews') {
+            setTimeout(() => this.backToReviewQueue(), 500);
+          }
+        } else if (submit) {
           const upcoming = this.nextItem() ?? this.prevItem();
           const projectId = updated.data_item.project_id;
           this.queueItems.update((list) => list.filter((x) => x.id !== updated.data_item.id));
@@ -1830,10 +1919,15 @@ export class AnnotationStudioComponent implements OnInit {
           this.bannerMessage.set('Annotations submitted for admin QA review.');
           this.toast.success('Annotations submitted for review.');
           setTimeout(() => {
-            if (upcoming) {
-              void this.router.navigate(['/annotations', upcoming.id]);
+            if (this.returnTo() === 'reviews') {
+              this.backToReviewQueue();
+            } else if (upcoming) {
+              void this.router.navigate(['/annotations', upcoming.id], this.studioNavExtras());
             } else {
-              void this.router.navigate(['/annotations'], projectId ? { queryParams: { projectId } } : undefined);
+              const qp: Record<string, string> = {};
+              if (projectId) qp['projectId'] = projectId;
+              if (this.studioBatchId()) qp['batchId'] = this.studioBatchId()!;
+              void this.router.navigate(['/annotations'], Object.keys(qp).length > 0 ? { queryParams: qp } : undefined);
             }
           }, 500);
         } else {
@@ -1854,7 +1948,7 @@ export class AnnotationStudioComponent implements OnInit {
           this.projectAccess.requestUnlock(
             apiErr.details.project_id,
             apiErr.details.project_name || 'Project',
-            () => this.save(submit),
+            () => this.save(submit, approve),
           );
           return;
         }

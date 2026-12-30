@@ -25,9 +25,14 @@ export class AnnotationsService {
     return this.api.get<DataItemWorkspace>(`/annotations/data-items/${itemId}`).pipe(map((res) => res.data!));
   }
 
-  saveAnnotations(itemId: string, submit: boolean, annotations: SaveAnnotationInput[]): Observable<DataItemWorkspace> {
+  saveAnnotations(
+    itemId: string,
+    submit: boolean,
+    annotations: SaveAnnotationInput[],
+    approve = false,
+  ): Observable<DataItemWorkspace> {
     return this.api
-      .put<DataItemWorkspace>(`/annotations/data-items/${itemId}`, { submit, annotations })
+      .put<DataItemWorkspace>(`/annotations/data-items/${itemId}`, { submit, approve, annotations })
       .pipe(map((res) => res.data!));
   }
 

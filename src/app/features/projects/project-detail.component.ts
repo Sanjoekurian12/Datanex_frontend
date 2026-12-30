@@ -4143,6 +4143,9 @@ export class ProjectDetailComponent implements OnInit {
   }
 
   protected canAnnotate(item: DataItem): boolean {
+    if (this.isProjectAdmin()) {
+      return item.status !== 'uploaded' && item.status !== 'pending_data_review' && item.status !== 'rejected';
+    }
     return item.status === 'unannotated' || item.status === 'in_annotation' || item.status === 'changes_requested';
   }
 

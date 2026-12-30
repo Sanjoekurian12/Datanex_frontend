@@ -1,11 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, firstValueFrom, of, tap } from 'rxjs';
 import { ApiClientService } from '../services/api-client.service';
 import { ApiResponse } from '../../shared/models/api-response.model';
 import { AvailableProject, GlobalRole, UserSummary } from '../../shared/models/platform.model';
 
 export interface AuthResponsePayload {
-  token: string;
   expires_at: string;
   user: UserSummary;
   project_id?: string;
@@ -22,14 +21,36 @@ export interface OtpChallengePayload {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(ApiClientService);
-  private readonly tokenKey = 'datanex_jwt';
+  private readonly legacyTokenKey = 'datanex_jwt';
   private readonly userKey = 'datanex_user';
 
-  readonly token = signal<string | null>(this.readStorage(this.tokenKey));
   readonly currentUser = signal<UserSummary | null>(this.readStoredUser());
 
-  readonly isAuthenticated = computed(() => Boolean(this.token() && this.currentUser()));
+  readonly isAuthenticated = computed(() => Boolean(this.currentUser()));
   readonly isAdmin = computed(() => this.currentUser()?.role === 'admin');
+
+  constructor() {
+    // Purge any legacy client-side JWT stored prior to HttpOnly cookie migration.
+    this.removeStorage(this.legacyTokenKey);
+  }
+
+  async bootstrapSession(): Promise<void> {
+    if (!this.currentUser()) {
+      return;
+    }
+    try {
+      await firstValueFrom(
+        this.refreshMe().pipe(
+          catchError(() => {
+            this.clearLocalSession();
+            return of(null);
+          }),
+        ),
+      );
+    } catch {
+      this.clearLocalSession();
+    }
+  }
 
   listAvailableProjects(): Observable<ApiResponse<AvailableProject[]>> {
     return this.api.get<AvailableProject[]>('/auth/projects');
@@ -88,11 +109,17 @@ export class AuthService {
     );
   }
 
-  signOut(): void {
+  signOut(notifyServer = true): void {
+    this.clearLocalSession();
+    if (notifyServer) {
+      this.api.post<void>('/auth/logout', {}).subscribe({ error: () => undefined });
+    }
+  }
+
+  clearLocalSession(): void {
     const prevUserId = this.currentUser()?.id;
-    this.token.set(null);
     this.currentUser.set(null);
-    this.removeStorage(this.tokenKey);
+    this.removeStorage(this.legacyTokenKey);
     this.removeStorage(this.userKey);
     if (prevUserId) {
       try {
@@ -104,9 +131,8 @@ export class AuthService {
   }
 
   private persistSession(payload: AuthResponsePayload): void {
-    this.token.set(payload.token);
+    this.removeStorage(this.legacyTokenKey);
     this.currentUser.set(payload.user);
-    this.writeStorage(this.tokenKey, payload.token);
     this.writeStorage(this.userKey, JSON.stringify(payload.user));
   }
 
