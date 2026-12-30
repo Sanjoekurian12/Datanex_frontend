@@ -10,10 +10,11 @@ import { ToastService } from '../../core/services/toast.service';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { ItemTimelineModalComponent } from '../../shared/components/item-timeline-modal/item-timeline-modal.component';
 import { LoadingSkeletonComponent } from '../../shared/components/loading-skeleton/loading-skeleton.component';
+import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { StatusTone } from '../../shared/models/dashboard.model';
-import { DataItem, MyActivity, Project } from '../../shared/models/platform.model';
+import { DataItem, MyActivity, MyActivityEvent, Project } from '../../shared/models/platform.model';
 import { RelativeTimePipe } from '../../shared/pipes/relative-time.pipe';
 import { ProjectsService } from '../projects/projects.service';
 import { ContributionsService } from './contributions.service';
@@ -29,6 +30,7 @@ import { ContributionsService } from './contributions.service';
     StatusBadgeComponent,
     LoadingSkeletonComponent,
     EmptyStateComponent,
+    ModalComponent,
     ItemTimelineModalComponent,
     RelativeTimePipe,
   ],
@@ -186,6 +188,14 @@ import { ContributionsService } from './contributions.service';
                               <span class="dn-chip !px-2 !py-0 !text-[10px]">
                                 {{ ev.is_own_action ? 'You' : ev.actor_name }} ({{ ev.actor_role }})
                               </span>
+                              @if (ev.batch_title) {
+                                <span class="dn-code !text-[10px]">{{ ev.batch_title }}</span>
+                              }
+                              @if (ev.item_count > 1) {
+                                <span class="dn-chip !px-2 !py-0 !text-[10px] !bg-indigo-500/10 !text-indigo-700 dark:!text-indigo-300 !border-indigo-500/20">
+                                  {{ ev.item_count }} images
+                                </span>
+                              }
                             </div>
                             <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--dn-text-muted)]">
                               @if (ev.item_file_name) {
@@ -211,7 +221,7 @@ import { ContributionsService } from './contributions.service';
                             </span>
                             <button
                               type="button"
-                              (click)="timelineItemId.set(ev.data_item_id)"
+                              (click)="openEventTimeline(ev)"
                               class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
                             >
                               <mat-icon class="!text-[14px] !h-3.5 !w-3.5">history</mat-icon>
@@ -269,7 +279,7 @@ import { ContributionsService } from './contributions.service';
                             />
                             <button
                               type="button"
-                              (click)="timelineItemId.set(item.id)"
+                              (click)="openItemTimeline(item.id, item.project_id, item.project_name)"
                               class="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-slate-900/85 hover:bg-indigo-600 px-1.5 py-0.5 text-[10px] font-medium text-white"
                               title="View timeline up to current stage"
                             >
@@ -298,7 +308,7 @@ import { ContributionsService } from './contributions.service';
                         <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            (click)="timelineItemId.set(item.id)"
+                            (click)="openItemTimeline(item.id, item.project_id, item.project_name)"
                             class="dn-btn dn-btn-secondary !px-2.5 !py-1.5 !text-xs"
                           >
                             <mat-icon class="!text-[14px] !h-3.5 !w-3.5">history</mat-icon>
@@ -417,6 +427,102 @@ import { ContributionsService } from './contributions.service';
         }
       }
 
+      <!-- Detailed Batch / Bulk Activity Modal -->
+      <dn-modal
+        [open]="selectedGroupEvent() !== null"
+        size="xl"
+        [title]="selectedGroupEvent()?.summary || 'Batch Activity Timeline'"
+        [subtitle]="
+          selectedGroupEvent()
+            ? (selectedGroupEvent()!.project_name || 'Project') +
+              ' · ' +
+              (selectedGroupEvent()!.is_own_action ? 'You' : selectedGroupEvent()!.actor_name) +
+              ' (' +
+              selectedGroupEvent()!.actor_role +
+              ') · ' +
+              (selectedGroupEvent()!.created_at | date: 'MMM d, y · h:mm a')
+            : ''
+        "
+        (closed)="selectedGroupEvent.set(null)"
+      >
+        @if (selectedGroupEvent(); as gev) {
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--dn-border)] bg-[var(--dn-surface-subtle)] px-4 py-3 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                @if (gev.batch_title) {
+                  <span class="dn-code !font-bold !text-indigo-600 dark:!text-indigo-300">{{ gev.batch_title }}</span>
+                }
+                <span class="font-semibold text-[var(--dn-text)]">
+                  {{ gev.batch_items?.length ?? gev.item_count }} images in this activity
+                </span>
+              </div>
+              <span class="font-mono text-[11px] text-[var(--dn-text-muted)]">
+                {{ gev.from_status ? formatStatus(gev.from_status) + ' → ' : '' }}{{ formatStatus(gev.to_status || gev.item_status) }}
+              </span>
+            </div>
+
+            <div class="dn-card overflow-hidden">
+              <div class="dn-table-wrap !border-0 !rounded-none max-h-[58vh] overflow-y-auto">
+                <table class="dn-table min-w-[600px]">
+                  <thead>
+                    <tr>
+                      <th class="dn-th">Image</th>
+                      <th class="dn-th">Stage</th>
+                      <th class="dn-th">Details</th>
+                      <th class="dn-th text-right">Item Timeline</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (bi of gev.batch_items ?? []; track bi.data_item_id) {
+                      <tr class="dn-tr">
+                        <td class="dn-td max-w-[260px]">
+                          <div class="flex items-center gap-2.5 min-w-0">
+                            @if (bi.file_url) {
+                              <img
+                                [src]="api.resolveAssetUrl(bi.file_url)"
+                                [alt]="bi.file_name"
+                                class="h-10 w-14 shrink-0 rounded-lg border border-[var(--dn-border)] object-cover bg-slate-950"
+                                loading="lazy"
+                              />
+                            }
+                            <div class="min-w-0">
+                              <p class="truncate text-xs font-semibold text-[var(--dn-text)]" [title]="bi.file_name">
+                                {{ bi.file_name }}
+                              </p>
+                              <p class="text-[11px] text-[var(--dn-text-muted)]">
+                                {{ bi.created_at | date: 'h:mm:ss a' }}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td class="dn-td">
+                          <dn-status-badge [label]="formatStatus(bi.item_status)" [tone]="statusTone(bi.item_status)" />
+                        </td>
+                        <td class="dn-td text-xs text-[var(--dn-text-muted)] max-w-[220px]">
+                          <span class="block truncate" [title]="bi.details || ''">
+                            {{ bi.details || (bi.from_status ? formatStatus(bi.from_status) + ' → ' + formatStatus(bi.to_status || bi.item_status) : '—') }}
+                          </span>
+                        </td>
+                        <td class="dn-td text-right">
+                          <button
+                            type="button"
+                            (click)="openSingleItemTimeline(bi.data_item_id)"
+                            class="dn-btn dn-btn-secondary !px-2.5 !py-1 !text-xs"
+                          >
+                            <mat-icon class="!text-[14px] !h-3.5 !w-3.5">history</mat-icon>
+                            Timeline
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        }
+      </dn-modal>
+
       <dn-item-timeline-modal
         [itemId]="timelineItemId()"
         (closed)="timelineItemId.set(null)"
@@ -440,6 +546,7 @@ export class MyActivityComponent implements OnInit {
   protected readonly activity = signal<MyActivity | null>(null);
   protected readonly projects = signal<Project[]>([]);
   protected readonly timelineItemId = signal<string | null>(null);
+  protected readonly selectedGroupEvent = signal<MyActivityEvent | null>(null);
   protected readonly requestingProjectId = signal<string | null>(null);
   protected readonly activeTab = signal<'timeline' | 'submissions' | 'access'>('timeline');
   protected readonly eventFilter = signal<'all' | 'mine' | 'qa'>('all');
@@ -508,6 +615,30 @@ export class MyActivityComponent implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  protected openEventTimeline(ev: MyActivityEvent): void {
+    if ((ev.batch_items?.length ?? 0) > 1) {
+      this.selectedGroupEvent.set(ev);
+      return;
+    }
+    this.openItemTimeline(ev.data_item_id, ev.project_id, ev.project_name);
+  }
+
+  protected openSingleItemTimeline(itemId: string): void {
+    const gev = this.selectedGroupEvent();
+    this.selectedGroupEvent.set(null);
+    this.openItemTimeline(itemId, gev?.project_id, gev?.project_name);
+  }
+
+  protected openItemTimeline(itemId: string, projectId?: string, projectName?: string): void {
+    if (!this.auth.isAdmin() && projectId && !this.projectAccess.isUnlocked(projectId)) {
+      this.projectAccess.requestUnlock(projectId, projectName || 'Project', () => {
+        this.timelineItemId.set(itemId);
+      });
+      return;
+    }
+    this.timelineItemId.set(itemId);
   }
 
   protected openProject(project: Project, section?: string): void {
@@ -584,6 +715,8 @@ export class MyActivityComponent implements OnInit {
         return 'bg-rose-500';
       case 'annotation_submitted':
         return 'bg-amber-500';
+      case 'admin_annotation_edited':
+        return 'bg-violet-500';
       default:
         return 'bg-cyan-500';
     }

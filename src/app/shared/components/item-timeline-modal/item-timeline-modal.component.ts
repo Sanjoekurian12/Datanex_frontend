@@ -6,9 +6,12 @@ import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ApiClientService } from '../../../core/services/api-client.service';
 import { ConfirmDialogService } from '../../../core/services/confirm-dialog.service';
+import { ProjectAccessService } from '../../../core/services/project-access.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { ContributionsService } from '../../../features/contributions/contributions.service';
+import { ProjectsService } from '../../../features/projects/projects.service';
 import { StatusTone } from '../../models/dashboard.model';
+import { extractApiError } from '../../models/api-response.model';
 import { DataItem, DataItemEvent, DataItemTimeline } from '../../models/platform.model';
 import { RelativeTimePipe } from '../../pipes/relative-time.pipe';
 import { ModalComponent } from '../modal/modal.component';
@@ -49,6 +52,43 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
     >
       @if (loading()) {
         <div class="py-12 text-center text-sm text-slate-400">Loading image timeline...</div>
+      } @else if (unlockRequired(); as target) {
+        <div class="mx-auto max-w-md rounded-2xl border border-indigo-500/30 bg-[var(--dn-surface-subtle)] p-5 sm:p-6 text-center space-y-4 my-2">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+            <mat-icon class="!text-[24px] !h-6 !w-6">vpn_key</mat-icon>
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-[var(--dn-text)]">Unlock {{ target.projectName }}</h3>
+            <p class="dn-caption mt-1">
+              Enter the permanent 4-digit project access code issued by your administrator to view this image timeline.
+            </p>
+          </div>
+          @if (unlockError()) {
+            <div class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              {{ unlockError() }}
+            </div>
+          }
+          <form (ngSubmit)="submitUnlockCode()" class="space-y-3">
+            <input
+              type="text"
+              name="timelineAccessCode"
+              [(ngModel)]="accessCodeInput"
+              inputmode="numeric"
+              maxlength="4"
+              autocomplete="off"
+              placeholder="0000"
+              class="dn-input text-center font-mono text-xl font-bold tracking-[0.45em]"
+            />
+            <button
+              type="submit"
+              [disabled]="unlocking()"
+              class="dn-btn dn-btn-primary w-full"
+            >
+              <mat-icon class="!text-[16px] !h-4 !w-4">lock_open</mat-icon>
+              {{ unlocking() ? 'Verifying...' : 'Unlock & View Timeline' }}
+            </button>
+          </form>
+        </div>
       } @else if (error()) {
         <div class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-600 dark:text-rose-300">
           {{ error() }}
@@ -220,6 +260,8 @@ import { StatusBadgeComponent } from '../status-badge/status-badge.component';
 })
 export class ItemTimelineModalComponent {
   private readonly contributionsService = inject(ContributionsService);
+  private readonly projectsService = inject(ProjectsService);
+  private readonly projectAccess = inject(ProjectAccessService);
   protected readonly api = inject(ApiClientService);
   protected readonly auth = inject(AuthService);
   private readonly confirmDialog = inject(ConfirmDialogService);
@@ -234,7 +276,11 @@ export class ItemTimelineModalComponent {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly timeline = signal<DataItemTimeline | null>(null);
+  protected readonly unlockRequired = signal<{ projectId: string; projectName: string } | null>(null);
+  protected readonly unlocking = signal(false);
+  protected readonly unlockError = signal('');
 
+  protected accessCodeInput = '';
   protected overrideTarget: 'pending_data_review' | 'unannotated' | 'changes_requested' | 'rejected' = 'unannotated';
   protected overrideNote = '';
 
@@ -244,6 +290,9 @@ export class ItemTimelineModalComponent {
       if (!id) {
         this.timeline.set(null);
         this.error.set('');
+        this.unlockRequired.set(null);
+        this.unlockError.set('');
+        this.accessCodeInput = '';
         return;
       }
       this.fetchTimeline(id);
@@ -253,6 +302,8 @@ export class ItemTimelineModalComponent {
   private fetchTimeline(id: string): void {
     this.loading.set(true);
     this.error.set('');
+    this.unlockRequired.set(null);
+    this.unlockError.set('');
     this.contributionsService.getTimeline(id).subscribe({
       next: (res) => {
         this.timeline.set(res);
@@ -260,7 +311,45 @@ export class ItemTimelineModalComponent {
       },
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.error?.message || 'Could not load timeline.');
+        const apiErr = extractApiError(err);
+        if (apiErr.code === 'PROJECT_CODE_REQUIRED' && apiErr.details?.project_id) {
+          this.projectAccess.lockProject(apiErr.details.project_id);
+          this.unlockRequired.set({
+            projectId: apiErr.details.project_id,
+            projectName: apiErr.details.project_name || 'Project',
+          });
+          return;
+        }
+        this.error.set(apiErr.message || 'Could not load timeline.');
+      },
+    });
+  }
+
+  protected submitUnlockCode(): void {
+    const target = this.unlockRequired();
+    const id = this.itemId();
+    if (!target || !id || this.unlocking()) return;
+    const code = this.accessCodeInput.trim();
+    if (!/^\d{4}$/.test(code)) {
+      this.unlockError.set('Please enter a valid 4-digit numeric access code.');
+      return;
+    }
+
+    this.unlocking.set(true);
+    this.unlockError.set('');
+    this.projectsService.verifyAccessCode(target.projectId, code).subscribe({
+      next: (res) => {
+        this.unlocking.set(false);
+        this.accessCodeInput = '';
+        this.projectAccess.storeUnlock(target.projectId, res.unlock_token);
+        this.unlockRequired.set(null);
+        this.toast.success(`Unlocked ${target.projectName}`);
+        this.fetchTimeline(id);
+      },
+      error: (err) => {
+        this.unlocking.set(false);
+        const apiErr = extractApiError(err);
+        this.unlockError.set(apiErr.message || 'Invalid 4-digit project access code.');
       },
     });
   }
@@ -310,6 +399,9 @@ export class ItemTimelineModalComponent {
   }
 
   protected canOpenStudio(item: DataItem): boolean {
+    if (this.auth.isAdmin()) {
+      return item.status !== 'uploaded' && item.status !== 'pending_data_review' && item.status !== 'rejected';
+    }
     return item.status === 'unannotated' || item.status === 'in_annotation' || item.status === 'changes_requested';
   }
 
@@ -398,6 +490,8 @@ export class ItemTimelineModalComponent {
         return 'bg-rose-500';
       case 'annotation_submitted':
         return 'bg-amber-500';
+      case 'admin_annotation_edited':
+        return 'bg-violet-500';
       default:
         return 'bg-cyan-500';
     }

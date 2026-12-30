@@ -285,8 +285,10 @@ export interface DataItem {
   assigned_to_id?: string;
   assigned_to_name?: string;
   assignment_batch_id?: string;
+  assignment_batch_number?: number;
   assignment_batch_title?: string;
   assignment_batch_status?: BatchStatus;
+  assignment_batch_created_at?: string;
   assigned_at?: string;
   annotated_by_id?: string;
   annotated_by_name?: string;
@@ -465,6 +467,17 @@ export interface MyActivityStats {
   approved_for_dataset: number;
 }
 
+export interface MyActivityEventItem {
+  data_item_id: string;
+  file_name: string;
+  file_url?: string;
+  item_status: string;
+  from_status?: string;
+  to_status?: string;
+  details?: string;
+  created_at: string;
+}
+
 export interface MyActivityEvent {
   id: string;
   data_item_id: string;
@@ -481,6 +494,10 @@ export interface MyActivityEvent {
   to_status?: string;
   summary: string;
   details?: string;
+  item_count: number;
+  batch_id?: string;
+  batch_title?: string;
+  batch_items?: MyActivityEventItem[];
   created_at: string;
 }
 

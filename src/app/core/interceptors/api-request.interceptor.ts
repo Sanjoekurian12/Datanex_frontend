@@ -45,7 +45,6 @@ export const apiRequestInterceptor: HttpInterceptorFn = (req, next) => {
   const projectAccess = inject(ProjectAccessService);
   const router = inject(Router);
   const toast = inject(ToastService);
-  const token = auth.token();
   const unlockTokens = projectAccess.headerValue();
 
   const headers: Record<string, string> = {
@@ -54,18 +53,24 @@ export const apiRequestInterceptor: HttpInterceptorFn = (req, next) => {
   if (!(req.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
   if (unlockTokens) {
     headers['X-Project-Access-Tokens'] = unlockTokens;
   }
 
-  return next(req.clone({ setHeaders: headers })).pipe(
+  return next(req.clone({ setHeaders: headers, withCredentials: true })).pipe(
     catchError((err: HttpErrorResponse) => {
-      if (err.status === 401 && !req.url.includes('/auth/login') && !req.url.includes('/auth/register')) {
-        auth.signOut();
-        toast.error('Session expired. Please sign in again.');
+      const isPublicAuthCall =
+        req.url.includes('/auth/login') ||
+        req.url.includes('/auth/register') ||
+        req.url.includes('/auth/verify-otp') ||
+        req.url.includes('/auth/resend-otp') ||
+        req.url.includes('/auth/logout');
+      if (err.status === 401 && !isPublicAuthCall) {
+        const hadSession = auth.isAuthenticated();
+        auth.signOut(false);
+        if (hadSession && !req.url.includes('/auth/me')) {
+          toast.error('Session expired. Please sign in again.');
+        }
         void router.navigate(['/']);
       }
       return throwError(() => sanitizeErrorResponse(err));
