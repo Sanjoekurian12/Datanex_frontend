@@ -513,3 +513,25 @@ export interface BulkActionResult {
   action: string;
   items: DataItem[];
 }
+
+export interface AppNotification {
+  id: string;
+  user_id: string;
+  project_id?: string | null;
+  data_item_id?: string | null;
+  batch_id?: string | null;
+  actor_id?: string | null;
+  actor_name?: string;
+  type: string;
+  title: string;
+  message: string;
+  action_url?: string;
+  is_read: boolean;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface NotificationListResponse {
+  unread_count: number;
+  items: AppNotification[];
+}
